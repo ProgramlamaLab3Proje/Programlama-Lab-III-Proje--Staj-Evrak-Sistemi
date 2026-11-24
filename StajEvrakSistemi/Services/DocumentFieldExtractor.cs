@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace StajEvrakSistemi.Services;
 
 // Belgeden çıkarılan öğrenci bilgilerini tutar.
-public class ExtractedStudentFields
+public class ExtractedStudentFields // bilgileri birbirinden ayırarak ExtractedStudentFields nesnesine yerleştirir
 {
     public string? TcKimlikNo { get; set; }
     public string? FullName { get; set; }
@@ -27,7 +27,7 @@ public static class DocumentFieldExtractor
             @"BÖLÜMÜ"
         ) ?? string.Empty;
 
-        var tcMatch = Regex.Match(tcSection, @"\b\d{11}\b");
+        var tcMatch = Regex.Match(tcSection, @"\b\d{11}\b"); // tcSection içerisinde 11 basamaklı bir sayı arar
         fields.TcKimlikNo = tcMatch.Success ? tcMatch.Value : null;
 
         fields.FullName = ExtractBetweenLabels(
