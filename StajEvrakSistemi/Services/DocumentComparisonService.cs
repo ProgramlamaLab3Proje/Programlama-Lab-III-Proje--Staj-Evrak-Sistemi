@@ -1,6 +1,6 @@
 
-using System.Globalization;
-using System.Text.RegularExpressions;
+using System.Globalization; // tarihleri Türkçe kültür ayarlarına göre yorumlamak için
+using System.Text.RegularExpressions; // metinleri regex ile düzenlemek ve rakam dışındaki karakterleri temizlemek için kullanılıyor
 using StajEvrakSistemi.Models;
 
 namespace StajEvrakSistemi.Services;
@@ -55,7 +55,7 @@ public static class DocumentComparisonService
         string fieldName,
         string? documentValue,
         string? enteredValue,
-        Func<string, string> normalize)
+        Func<string, string> normalize) // string alan ve string döndüren bir metot al
     {
         string document = documentValue?.Trim() ?? "";
         string form = enteredValue?.Trim() ?? "";
@@ -77,7 +77,7 @@ public static class DocumentComparisonService
     {
         bool documentDateValid = DateTime.TryParse(
             documentValue,
-            CultureInfo.GetCultureInfo("tr-TR"),
+            CultureInfo.GetCultureInfo("tr-TR"), // Türkçe tarih kültürünü kullanır
             DateTimeStyles.None,
             out DateTime documentDate);
 
