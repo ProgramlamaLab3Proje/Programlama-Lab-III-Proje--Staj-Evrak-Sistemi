@@ -1,9 +1,55 @@
 @page
 @model StajEvrakSistemi.Pages.Admin.ApplicationsModel
+@using StajEvrakSistemi.Models
 @{
     ViewData["Title"] = "Başvuruları Görüntüle";
 }
 
 <div class="container mt-4">
-    <h2>Başvuruları Görüntüle</h2>
+    <h2 class="mb-4">Başvuruları Görüntüle</h2>
+
+    @if (Model.Applications.Count == 0)
+    {
+        <div class="alert alert-info">Gösterilecek başvuru bulunamadı.</div>
+    }
+    else
+    {
+        
+        <div class="table-responsive"> @* tablonun yatayda kaydırılabilir olmasını sağlar *@
+            <table class="table table-striped table-hover align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Öğrenci No</th>
+                        <th>Ad Soyad</th>
+                        <th>Bölüm</th>
+                        <th>Yükleme Tarihi</th>
+                        <th>Durum</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var record in Model.Applications)
+                    {
+                        @* belge durumuna göre rozet rengi ve ekranda görünecek türkçe metni belirler *@
+                        var (renk, metin) = record.Status switch
+                        {
+                            BelgeDurumu.Yuklendi => ("secondary", "Yüklendi"),
+                            BelgeDurumu.Inceleniyor => ("info", "İnceleniyor"),
+                            BelgeDurumu.Hatali_Eksik => ("danger", "Hatalı / Eksik"),
+                            BelgeDurumu.Onaylandi => ("primary", "Onaylandı"),
+                            BelgeDurumu.Tamamlandi => ("success", "Tamamlandı"),
+                            _ => ("light", record.Status.ToString())
+                        };
+
+                        <tr>
+                            <td>@record.StudentNumber</td>
+                            <td>@record.Name @record.Surname</td>
+                            <td>@record.Department</td>
+                            <td>@record.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td><span class="badge bg-@renk">@metin</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 </div>
