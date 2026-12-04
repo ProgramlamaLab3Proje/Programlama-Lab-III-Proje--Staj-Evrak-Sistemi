@@ -28,7 +28,7 @@ namespace StajEvrakSistemi.Services
             }
             else
             {
-                throw new InvalidOperationException($"Dosya durumu bu geçişe uygun değil.");
+                throw new InvalidOperationException("Dosya durumu bu geçişe uygun değil.");
             }
         }
 

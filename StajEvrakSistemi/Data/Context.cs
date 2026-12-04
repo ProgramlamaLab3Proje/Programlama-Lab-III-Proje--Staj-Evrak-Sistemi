@@ -1,5 +1,4 @@
-﻿using Microsoft.AspNetCore.Components.RenderTree;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using StajEvrakSistemi.Models;
 
 namespace StajEvrakSistemi.Data
@@ -10,6 +9,7 @@ namespace StajEvrakSistemi.Data
         public DbSet<Admin> Admins { get; set; }
         public DbSet<StudentRecord> StudentRecords { get; set; }
         public DbSet<CSVRecord> CSVRecords { get; set; }
+        public DbSet<LoginAttempt> LoginAttempts { get; set; }
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
