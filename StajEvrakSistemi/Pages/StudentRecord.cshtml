@@ -192,8 +192,23 @@
                             <!-- Sunucudan dönen yükleme mesajı -->
                             @if (!string.IsNullOrEmpty(Model.UploadMessage))
                             {
-                                <div class="alert @(Model.IsUploadSuccess ? "alert-success" : "alert-danger") mt-2 py-2 mb-0">
+                                // yükleme başarısız → kırmızı, yüklendi ama belgede hata var → sarı, sorunsuz → yeşil
+                                string alertClass = !Model.IsUploadSuccess ? "alert-danger"
+                                                  : Model.DocumentErrors.Any() ? "alert-warning"
+                                                  : "alert-success";
+
+                                <div class="alert @alertClass mt-2 py-2 mb-0">
                                     @Model.UploadMessage
+
+                                    @if (Model.DocumentErrors.Any())
+                                    {
+                                        <ul class="mb-0 mt-2">
+                                            @foreach (var error in Model.DocumentErrors)
+                                            {
+                                                <li>@error</li>
+                                            }
+                                        </ul>
+                                    }
                                 </div>
                             }
                         </div>
