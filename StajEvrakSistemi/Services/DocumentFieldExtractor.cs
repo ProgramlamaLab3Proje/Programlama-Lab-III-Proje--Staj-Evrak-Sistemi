@@ -97,8 +97,11 @@ public static class DocumentFieldExtractor
             RegexOptions.IgnoreCase | RegexOptions.Singleline
         );
 
-        return match.Success
-            ? match.Groups[1].Value.Trim()
-            : null;
+        if (!match.Success)
+            return null;
+
+        // PDF'te satıra sığmayan değerler alt satıra bölünür (örn. "+90 532 123 \n45 67")
+        // arka arkaya gelen boşluk ve satır sonlarını tek boşluğa indirir
+        return Regex.Replace(match.Groups[1].Value, @"\s+", " ").Trim();
     }
 }

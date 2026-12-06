@@ -6,6 +6,7 @@ using StajEvrakSistemi.Data;
 using StajEvrakSistemi.Models;
 using StajEvrakSistemi.Services;
 using StajEvrakSistemi.Utility;
+using StajEvrakSistemi.Validators;
 
 namespace StajEvrakSistemi.Pages;
 
@@ -14,11 +15,13 @@ public class StudentRecordModel : PageModel
 {
     private readonly InternshipCalendarService _calendarService = new();
     private readonly Context _context;
+    private readonly StatusService _statusService;
     private string? _savedFileName;
 
-    public StudentRecordModel(Context context)
+    public StudentRecordModel(Context context, StatusService statusService)
     {
         _context = context;
+        _statusService = statusService; // statü geçişlerini kurallara uygun yapmak için
     }
 
     [BindProperty]
@@ -51,7 +54,8 @@ public class StudentRecordModel : PageModel
     // Hesaplama sonucunu arayüze taşımak için
     public CalendarCalculationResult? CalculationResult { get; set; }
     public List<DocumentFieldComparison> ComparisonResults { get; set; } = new();
-
+    // belgede bulunan hataları tutar (kural ihlalleri + form ile uyuşmazlıklar)
+    public List<string> DocumentErrors { get; set; } = new();
     public void OnGet()
     {
     }
@@ -97,13 +101,24 @@ public class StudentRecordModel : PageModel
         StudentRecord.Id = 0;
         StudentRecord.StudentId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         StudentRecord.DocumentPath = _savedFileName;
-        StudentRecord.Status = BelgeDurumu.Yuklendi;
         StudentRecord.CreatedAt = DateTime.Now;
+
+        // statü akışı: Yüklendi → İnceleniyor → (hata varsa) Hatalı/Eksik
+        // geçişleri StatusService üzerinden yapıyoruz, izin verilmeyen geçişte hata fırlatır
+        StudentRecord.Status = BelgeDurumu.Yuklendi;
+        _statusService.Transition(StudentRecord, BelgeDurumu.Inceleniyor);
+
+        if (DocumentErrors.Count > 0)
+            _statusService.Transition(StudentRecord, BelgeDurumu.Hatali_Eksik);
 
         _context.StudentRecords.Add(StudentRecord);
         await _context.SaveChangesAsync();
 
-        UploadMessage += " Başvurunuz kaydedildi.";
+        if (DocumentErrors.Count > 0)
+            UploadMessage += " Belgede hatalar bulundu. Başvurunuz 'Hatalı/Eksik' olarak kaydedildi, lütfen düzeltip yeniden yükleyiniz.";
+        else
+            UploadMessage += " Başvurunuz kaydedildi ve incelemeye alındı.";
+
         return Page();
     }
     private async Task ValidateAndSaveEk16Async()
@@ -167,6 +182,7 @@ public class StudentRecordModel : PageModel
                 if (string.IsNullOrWhiteSpace(extractedText))
                 {
                     UploadMessage = "Dosya yüklendi ancak metin okunamadı.";
+                    DocumentErrors.Add("Belgeden metin okunamadı."); 
                 }
                 else
                 {
@@ -177,6 +193,8 @@ public class StudentRecordModel : PageModel
                         extractedFields,
                         StudentRecord
                     );
+
+                    ValidateDocumentFields(extractedFields); 
 
                     UploadMessage = "Dosya yüklendi. Metin okundu ve öğrenci alanları çıkarma işlemi tamamlandı.";
                 }
@@ -197,6 +215,36 @@ public class StudentRecordModel : PageModel
         {
             UploadMessage = "Dosya kaydedilemedi. Klasöre erişim izni bulunmuyor.";
             IsUploadSuccess = false;
+        }
+    }
+
+
+    // belgeden okunan alanları validator'lardan geçirir, bulunan hataları DocumentErrors listesine ekler
+    private void ValidateDocumentFields(ExtractedStudentFields fields)
+    {
+        // her satır: alanın adı, belgedeki değeri, kullanılacak validator
+        // TODO: uyruk henüz belgeden okunmuyor, şimdilik T.C. vatandaşı kabul ediliyor
+        var checks = new List<(string FieldName, string? Value, BaseValidator Validator)>
+        {
+            ("T.C. Kimlik No", fields.TcKimlikNo, new TcValidator()),
+            ("E-posta", fields.Email, new EmailValidator()),
+            ("Telefon", fields.Phone, new PhoneValidator()),
+            ("Adres", fields.Address, new AddressValidator())
+        };
+
+        foreach (var check in checks)
+        {
+            var result = check.Validator.Validate(check.Value ?? "");
+
+            if (!result.IsValid)
+                DocumentErrors.Add($"{check.FieldName}: {result.ErrorMessage}");
+        }
+
+        // belgedeki bilgi ile öğrencinin girdiği bilgi uyuşmuyorsa onu da hata say
+        foreach (var comparison in ComparisonResults.Where(c => !c.IsMatch))
+        {
+            DocumentErrors.Add(
+                $"{comparison.FieldName}: belgedeki bilgi ({comparison.DocumentValue}) girilen bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
         }
     }
 }

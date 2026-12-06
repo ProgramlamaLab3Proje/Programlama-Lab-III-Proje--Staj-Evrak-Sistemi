@@ -116,9 +116,12 @@ public static class DocumentComparisonService
 
     private static string NormalizeAddress(string value)
     {
-        return Regex.Replace(
-            value.ToLowerInvariant(),
-            @"[^\p{L}\p{N}]",
-            "");
+        // Türkçe kurallarına göre küçük harfe çeviriyoruz (İ → i, I → ı).
+        // Kullanıcı "KOCAELI" gibi noktasız I ile yazarsa da eşleşsin diye ı'ları i yapıyoruz.
+        string lower = value
+            .ToLower(CultureInfo.GetCultureInfo("tr-TR"))
+            .Replace('ı', 'i');
+
+        return Regex.Replace(lower, @"[^\p{L}\p{N}]", "");
     }
 }
