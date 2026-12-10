@@ -106,8 +106,19 @@ public class LoginModel : PageModel
             //parantez içindeki ilk ifade cookie metodudnun seçilmesi, 2. ifade ise kimlik nesnesini belirtir.)
 
             return RedirectToPage("/Index");
-        }
-        
+        }        
+
+    }
+
+    private void LogAttempt(bool isSuccessful)
+    {
+        var attempt = new LoginAttempt
+        {
+            Email = Email,
+            IsSuccessful = isSuccessful,
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString()
+        };
+        _context.LoginAttempts.(attempt);
     }
 
 }
