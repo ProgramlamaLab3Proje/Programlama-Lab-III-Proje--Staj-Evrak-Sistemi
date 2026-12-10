@@ -9,9 +9,26 @@ public class AddressValidator : BaseValidator
             return ValidationResult.Failure("Adres boş bırakılamaz.");
         }
 
-        string[] parts = input.Split(',') // adresi virgüllere göre parçalara ayrıması için
-                              .Select(part => part.Trim())
-                              .ToArray(); 
+        List<string> partList = input.Split(',') // adresi virgüllere göre parçalara ayırmak için
+                                     .Select(part => part.Trim())
+                                     .ToList();
+
+        // son bölüm "İzmit/Kocaeli" gibi İlçe/İl şeklinde yazıldıysa
+        // onu da iki ayrı bölüme ayırıyoruz (proje dokümanındaki "İlçe/İl" yazımı)
+        if (partList.Count == 5 && partList[4].Contains('/'))
+        {
+            string[] ilceIl = partList[4].Split('/')
+                                         .Select(part => part.Trim())
+                                         .ToArray();
+
+            if (ilceIl.Length == 2)
+            {
+                partList.RemoveAt(4);
+                partList.AddRange(ilceIl);
+            }
+        }
+
+        string[] parts = partList.ToArray();
 
         if (parts.Length !=6) // tam olarak 6 bölüm olmalı
         {

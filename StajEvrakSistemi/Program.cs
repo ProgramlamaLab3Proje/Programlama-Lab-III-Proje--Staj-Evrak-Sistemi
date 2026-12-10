@@ -13,6 +13,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorPages();
 builder.Services.AddDbContext<Context>();
 builder.Services.AddScoped<PasswordService>();
+builder.Services.AddScoped<StatusService>();
 builder.Services.AddScoped<AdminSeeder>();
 
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)
