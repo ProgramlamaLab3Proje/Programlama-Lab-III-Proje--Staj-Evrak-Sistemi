@@ -3,6 +3,7 @@ using StajEvrakSistemi.Data;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using Microsoft.AspNetCore.Localization;
+using StajEvrakSistemi.Services.GoogleForm;
 
 
 
@@ -24,6 +25,13 @@ builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.C
            };
            options.Cookie.HttpOnly = true; // js tarafından okunmasını engeller
            options.Cookie.SecurePolicy = CookieSecurePolicy.Always; // yalnızca https üzerinden gönderilmesini sağlar 
+});
+
+builder.Services.AddHttpClient<GoogleFormService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (StajEvrakSistemi)");
+    client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("tr-TR,tr;q=0.9");
 });
 
 var app = builder.Build();
