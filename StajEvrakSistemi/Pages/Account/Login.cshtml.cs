@@ -56,11 +56,15 @@ public class LoginModel : PageModel
         else
         {
             ErrorMessage = "Yanlış e-posta veya şifre. Lütfen tekrar deneyiniz.";
+            LogAttempt(false);
+            _context.SaveChanges();
             return Page();
         }
         if (varsayilan.IsLocked)
         {
             ErrorMessage = "Bu hesap kilitlenmiştir. Kilidin kaldırılması için yöneticilerle iletişime geçiniz.";
+            LogAttempt(false);
+            _context.SaveChanges();
             return Page();
         }
         else if(!_passwordService.VerifyPassword(Password, varsayilan.HashedPassword))
@@ -75,12 +79,14 @@ public class LoginModel : PageModel
             {
                 ErrorMessage = "Yanlış e-posta veya şifre. Lütfen tekrar deneyiniz.";
             }
+            LogAttempt(false);
             _context.SaveChanges();
             return Page();
         }
         else
         {
             varsayilan.FailedLogins = 0;
+            LogAttempt(true);
             _context.SaveChanges();
 
             var claims = new List<Claim>
@@ -118,7 +124,7 @@ public class LoginModel : PageModel
             IsSuccessful = isSuccessful,
             IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString()
         };
-        _context.LoginAttempts.(attempt);
+        _context.LoginAttempts.Add(attempt);
     }
 
 }
