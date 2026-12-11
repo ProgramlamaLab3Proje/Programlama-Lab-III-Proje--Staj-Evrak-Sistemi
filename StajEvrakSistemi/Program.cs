@@ -18,11 +18,7 @@ builder.Services.AddScoped<AdminSeeder>();
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)
 .AddCookie(options =>
 {          options.LoginPath = "/Account/Login";
-           options.Events.OnRedirectToAccessDenied = context =>
-           {
-               context.Response.StatusCode = StatusCodes.Status403Forbidden; //!!
-               return Task.CompletedTask;
-           };
+           options.AccessDeniedPath = "/Account/AccessDenied";
            options.Cookie.HttpOnly = true; // js tarafından okunmasını engeller
            options.Cookie.SecurePolicy = CookieSecurePolicy.Always; // yalnızca https üzerinden gönderilmesini sağlar 
 });
