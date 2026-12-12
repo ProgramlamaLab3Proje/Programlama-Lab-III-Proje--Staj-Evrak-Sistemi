@@ -70,7 +70,7 @@ public class LoginModel : PageModel
         else if(!_passwordService.VerifyPassword(Password, varsayilan.HashedPassword))
         {
             varsayilan.FailedLogins++;
-            if (varsayilan.FailedLogins >= 5)
+            if (varsayilan.FailedLogins >= 5 && varsayilan is StajEvrakSistemi.Models.Student)
             {
                 ErrorMessage = "Çok fazla başarısız denemede bulunduğunuz için hesabınız kilitlenmiştir. Kilidin kaldırılması için yöneticilerle iletişime geçiniz.";
                 varsayilan.IsLocked = true;
