@@ -24,6 +24,7 @@
                         <th>Bölüm</th>
                         <th>Yükleme Tarihi</th>
                         <th>Durum</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -46,6 +47,9 @@
                             <td>@record.Department</td>
                             <td>@record.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td>
                             <td><span class="badge bg-@renk">@metin</span></td>
+                            <td>
+                                <a asp-page="/Admin/Details" asp-route-id="@record.Id" class="btn btn-sm btn-outline-primary">Detay</a>
+                            </td>
                         </tr>
                     }
                 </tbody>
