@@ -225,8 +225,8 @@ public class StudentRecordModel : PageModel
     // belgeden okunan alanları validator'lardan geçirir, bulunan hataları DocumentErrors listesine ekler
     private void ValidateDocumentFields(ExtractedStudentFields fields)
     {
-        // her satır: alanın adı, belgedeki değeri, kullanılacak validator
-        // TODO: uyruk henüz belgeden okunmuyor, şimdilik T.C. vatandaşı kabul ediliyor
+        // her satır alanın adı, belgedeki değeri, kullanılacak validator
+        // uyruk henüz belgeden okunmuyor, şimdilik T.C. vatandaşı kabul ediliyor
         var checks = new List<(string FieldName, string? Value, BaseValidator Validator)>
         {
             ("T.C. Kimlik No", fields.TcKimlikNo, new TcValidator()),
@@ -248,7 +248,7 @@ public class StudentRecordModel : PageModel
         {
             AddError(
                 comparison.FieldName,
-                $"belgedeki bilgi ({comparison.DocumentValue}) girilen bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
+                $"Belgedeki bilgi  ({comparison.DocumentValue})  girilen bilgiyle  ({comparison.EnteredValue})  uyuşmuyor.");
         }
     }
     private void AddError(string fieldName, string message)
