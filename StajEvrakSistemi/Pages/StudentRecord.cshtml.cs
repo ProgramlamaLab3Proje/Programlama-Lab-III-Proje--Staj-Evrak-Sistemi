@@ -1,5 +1,5 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using StajEvrakSistemi.Data;
@@ -7,6 +7,7 @@ using StajEvrakSistemi.Models;
 using StajEvrakSistemi.Services;
 using StajEvrakSistemi.Utility;
 using StajEvrakSistemi.Validators;
+using System.Security.Claims;
 
 namespace StajEvrakSistemi.Pages;
 
@@ -92,6 +93,8 @@ public class StudentRecordModel : PageModel
             IsUploadSuccess = false;
             return Page();
         }
+        // formdan sahte rapor satırı gönderilmesini engeller, raporu sadece sunucu doldurur
+        StudentRecord.ValidationReports.Clear();
 
         await ValidateAndSaveEk16Async();
         if (!IsUploadSuccess)
@@ -182,7 +185,7 @@ public class StudentRecordModel : PageModel
                 if (string.IsNullOrWhiteSpace(extractedText))
                 {
                     UploadMessage = "Dosya yüklendi ancak metin okunamadı.";
-                    DocumentErrors.Add("Belgeden metin okunamadı."); 
+                    AddError("Belge", "Metin okunamadı.");
                 }
                 else
                 {
@@ -237,14 +240,26 @@ public class StudentRecordModel : PageModel
             var result = check.Validator.Validate(check.Value ?? "");
 
             if (!result.IsValid)
-                DocumentErrors.Add($"{check.FieldName}: {result.ErrorMessage}");
+                AddError(check.FieldName, result.ErrorMessage);
         }
 
         // belgedeki bilgi ile öğrencinin girdiği bilgi uyuşmuyorsa onu da hata say
         foreach (var comparison in ComparisonResults.Where(c => !c.IsMatch))
         {
-            DocumentErrors.Add(
-                $"{comparison.FieldName}: belgedeki bilgi ({comparison.DocumentValue}) girilen bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
+            AddError(
+                comparison.FieldName,
+                $"belgedeki bilgi ({comparison.DocumentValue}) girilen bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
         }
+    }
+    private void AddError(string fieldName, string message)
+    {
+        DocumentErrors.Add($"{fieldName}: {message}");
+
+        StudentRecord.ValidationReports.Add(new ValidationReport
+        {
+            FieldName = fieldName,
+            Message = message
+
+        });
     }
 }
