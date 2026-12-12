@@ -10,6 +10,7 @@ namespace StajEvrakSistemi.Data
         public DbSet<StudentRecord> StudentRecords { get; set; }
         public DbSet<CSVRecord> CSVRecords { get; set; }
         public DbSet<LoginAttempt> LoginAttempts { get; set; }
+        public DbSet<ValidationReport> ValidationReports { get; set; }
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
