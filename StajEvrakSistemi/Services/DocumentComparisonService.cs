@@ -122,6 +122,13 @@ public static class DocumentComparisonService
             .ToLower(CultureInfo.GetCultureInfo("tr-TR"))
             .Replace('ı', 'i');
 
+        // Formda mahalle ve cadde ayrı kutularda girildiği için kullanıcı "Mah.", "Cad." yazmayabilir.
+        // Karşılaştırmada bu ekleri yok sayıyoruz ("Atakent Mah." ile "Atakent" eşleşsin).
+        lower = Regex.Replace(
+            lower,
+            @"\b(mahallesi|mahalle|mah|caddesi|cadde|cad|sokaği|sokak|sok|bulvari|bulvar|blv|no|daire)\b",
+            "");
+
         return Regex.Replace(lower, @"[^\p{L}\p{N}]", "");
     }
 }
