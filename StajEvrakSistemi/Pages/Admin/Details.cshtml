@@ -26,6 +26,16 @@
         <span class="badge bg-@renk fs-6">@metin</span>
     </div>
 
+    @* işlem sonrası TempData ile gelen başarı / hata mesajları fonksiyonları *@
+    @if (TempData["Success"] is string ok)
+    {
+        <div class="alert alert-success">@ok</div>
+    }
+    @if (TempData["Error"] is string err)
+    {
+        <div class="alert alert-danger">@err</div>
+    }
+
     <div class="row g-4">
 
         @* solda öğrencinin formda girdiği bilgiler *@
@@ -106,7 +116,54 @@
                 </div>
             </div>
 
-            @* statü butonları buraya eklenecek *@
+            <div class="card mt-4">
+                <div class="card-header fw-bold">İşlemler</div>
+                <div class="card-body d-flex flex-wrap gap-2">
+
+                    @if (Model.CanMoveTo(BelgeDurumu.Inceleniyor))
+                    {
+                        <form method="post" asp-page-handler="ChangeStatus" asp-route-id="@a.Id">
+                            <input type="hidden" name="newStatus" value="@BelgeDurumu.Inceleniyor" />
+                            <button type="submit" class="btn btn-info">İncelemeye al</button>
+                        </form>
+                    }
+
+                    @if (Model.CanMoveTo(BelgeDurumu.Onaylandi))
+                    {
+                        <form method="post" asp-page-handler="ChangeStatus" asp-route-id="@a.Id">
+                            <input type="hidden" name="newStatus" value="@BelgeDurumu.Onaylandi" />
+                            <button type="submit" class="btn btn-primary">Onayla</button>
+                        </form>
+                    }
+
+                    @if (Model.CanMoveTo(BelgeDurumu.Hatali_Eksik))
+                    {
+                        <form method="post" asp-page-handler="ChangeStatus" asp-route-id="@a.Id">
+                            <input type="hidden" name="newStatus" value="@BelgeDurumu.Hatali_Eksik" />
+                            <button type="submit" class="btn btn-outline-danger">Hatalı / Eksik işaretle</button>
+                        </form>
+                    }
+
+                    @if (Model.CanMoveTo(BelgeDurumu.Tamamlandi))
+                    {
+                        @* geri alınamaz bir işlem olduğu için onay istenir *@
+                        <form method="post" asp-page-handler="ChangeStatus" asp-route-id="@a.Id"
+                              onsubmit="return confirm('Tamamlandı statüsü geri alınamaz. Emin misiniz?');">
+                            <input type="hidden" name="newStatus" value="@BelgeDurumu.Tamamlandi" />
+                            <button type="submit" class="btn btn-success">Tamamlandı olarak işaretle</button>
+                        </form>
+                    }
+
+                    @if (a.Status == BelgeDurumu.Tamamlandi)
+                    {
+                        <span class="text-muted">Bu başvuru tamamlandı, statüsü değiştirilemez.</span>
+                    }
+                    else if (a.Status == BelgeDurumu.Hatali_Eksik)
+                    {
+                        <span class="text-muted">Öğrencinin düzeltilmiş belge yüklemesi bekleniyor.</span>
+                    }
+                </div>
+            </div>
         </div>
     </div>
 </div>

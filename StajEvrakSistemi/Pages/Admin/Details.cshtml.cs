@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using StajEvrakSistemi.Data;
 using StajEvrakSistemi.Models;
+using StajEvrakSistemi.Services;
 using StajEvrakSistemi.Utility;
 using System.Security.Claims;
 
@@ -13,9 +14,11 @@ namespace StajEvrakSistemi.Pages.Admin
     public class DetailsModel : PageModel
     {
         private readonly Context _context;
-        public DetailsModel(Context context)
+        private readonly StatusService _statusService;
+        public DetailsModel(Context context, StatusService statusService)
         {
             _context = context;
+            _statusService = statusService;
         }
         public StudentRecord? Application { get; set; }
         public async Task<IActionResult> OnGetAsync(int id)
@@ -76,6 +79,32 @@ namespace StajEvrakSistemi.Pages.Admin
 
             // Dosyayı tarayıcıya gönderir.
             return new PhysicalFileResult(filePath, contentType);
+        }
+        public async Task<IActionResult> OnPostChangeStatusAsync(int id, BelgeDurumu newStatus)
+        {
+            var record = await _context.StudentRecords.FirstOrDefaultAsync(r => r.Id == id);
+
+            if (record == null)
+                return NotFound();
+
+            if (!_statusService.CanTransition(record.Status, newStatus))
+            {
+                TempData["Error"] = "Bu durum geçişi yapılamaz.";
+                return RedirectToPage(new { id = id }); // Post Redirect Get (PRG) 
+                //return page olursa POST isteğinde OnGetAsync çalışamaz ve sayfa patlar
+            }
+
+            _statusService.Transition(record, newStatus);
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] = "Durum güncellendi.";
+            return RedirectToPage(new { id });
+        }
+
+        // sayfadaki butonların gösterilip gösterilmeyeceğini StatusService'e sorar
+        public bool CanMoveTo(BelgeDurumu newStatus)
+        {
+            return _statusService.CanTransition(Application!.Status, newStatus);
         }
     }
 }
