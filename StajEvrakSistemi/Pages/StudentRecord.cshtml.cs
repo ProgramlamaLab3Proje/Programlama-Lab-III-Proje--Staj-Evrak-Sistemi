@@ -222,11 +222,11 @@ public class StudentRecordModel : PageModel
     // belgeden okunan alanları validator'lardan geçirir, bulunan hataları DocumentErrors listesine ekler
     private void ValidateDocumentFields(ExtractedStudentFields fields)
     {
+        // ----- 1) FORMAT KONTROLLERİ (validator'lar) -----
         // her satır: alanın adı, belgedeki değeri, kullanılacak validator
-        // TODO: uyruk henüz belgeden okunmuyor, şimdilik T.C. vatandaşı kabul ediliyor
         var checks = new List<(string FieldName, string? Value, BaseValidator Validator)>
         {
-            ("T.C. Kimlik No", fields.TcKimlikNo, new TcValidator()),
+            ("T.C. Kimlik No", fields.TcKimlikNo, new TcValidator(IsForeignStudent(fields))),
             ("E-posta", fields.Email, new EmailValidator()),
             ("Telefon", fields.Phone, new PhoneValidator()),
             ("Adres", fields.Address, new AddressValidator())
@@ -240,11 +240,49 @@ public class StudentRecordModel : PageModel
                 DocumentErrors.Add($"{check.FieldName}: {result.ErrorMessage}");
         }
 
+        // ----- 2) ONAY ALANLARI BOŞ OLMALI -----
+        if (fields.StudentApprovalText != null)
+            DocumentErrors.Add($"Öğrenci onayı: Bu kısım boş bırakılmalıdır (belgede \"{fields.StudentApprovalText}\" yazıyor).");
+
+        if (fields.AdvisorApprovalText != null)
+            DocumentErrors.Add($"Staj danışmanı onayı: Bu kısım boş bırakılmalıdır (belgede \"{fields.AdvisorApprovalText}\" yazıyor).");
+
+        // ----- 3) İŞVEREN KISMI TAM OLMALI -----
+        // (kaşe ve imza görüntü işleme adımında ayrıca kontrol edilecek)
+        var employerFields = new List<(string FieldName, string? Value)>
+        {
+            ("İşveren adı soyadı", fields.EmployerName),
+            ("İşveren görev / unvanı", fields.EmployerTitle),
+            ("İşveren e-posta adresi", fields.EmployerEmail),
+            ("İşveren telefon numarası", fields.EmployerPhone)
+        };
+
+        foreach (var employerField in employerFields)
+        {
+            if (string.IsNullOrWhiteSpace(employerField.Value))
+                DocumentErrors.Add($"{employerField.FieldName}: İşveren kısmı eksiksiz doldurulmalıdır.");
+        }
+
+        // ----- 4) BELGE ↔ FORM KARŞILAŞTIRMASI -----
         // belgedeki bilgi ile öğrencinin girdiği bilgi uyuşmuyorsa onu da hata say
         foreach (var comparison in ComparisonResults.Where(c => !c.IsMatch))
         {
             DocumentErrors.Add(
                 $"{comparison.FieldName}: belgedeki bilgi ({comparison.DocumentValue}) girilen bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
         }
+    }
+
+    // Öğrenci yabancı uyruklu mu? Önce belgedeki uyruğa bakar ("38472910510 / T.C."),
+    // belgede okunamadıysa formda seçilen uyruğu kullanır.
+    private bool IsForeignStudent(ExtractedStudentFields fields)
+    {
+        if (!string.IsNullOrWhiteSpace(fields.Nationality))
+        {
+            // "T.C.", "TC", "T.C" gibi yazımların hepsi Türk vatandaşı sayılır
+            string normalized = fields.Nationality.Replace(".", "").Replace(" ", "").ToUpperInvariant();
+            return normalized != "TC";
+        }
+
+        return StudentRecord.Nationality == "Yabancı";
     }
 }

@@ -215,8 +215,13 @@ public static class DocumentFieldExtractor
         string? studentApproval = ExtractBetweenLabels(text, @"arz\s*ederim", @"Adı\s*:");
         fields.StudentApprovalText = RemoveLabels(studentApproval, @"(Tarih|İmza)\s*:");
 
-        // Danışman onayı: "Adı: Soyadı: Tarih: İmza:" kısmından sayfa sonuna kadar
-        var advisorMatch = Regex.Match(text, @"Adı\s*:(.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        // Danışman onayı: "Adı: Soyadı: Tarih: İmza:" kısmı.
+        // PDF'te bu kısım sayfanın sonunda, Word'de ise arkasından "ÖNEMLİ NOT" paragrafı geliyor.
+        // Bu yüzden ya "ÖNEMLİ NOT"a ya da metnin sonuna kadar okuyoruz.
+        var advisorMatch = Regex.Match(
+            text,
+            @"Adı\s*:(.*?)(?=ÖNEMLİ\s*NOT|$)",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline);
         fields.AdvisorApprovalText = advisorMatch.Success
             ? RemoveLabels(advisorMatch.Groups[1].Value, @"(Adı|Soyadı|Tarih|İmza)\s*:")
             : null;
