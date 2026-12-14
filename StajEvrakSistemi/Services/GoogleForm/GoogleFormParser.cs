@@ -38,7 +38,8 @@ public static class GoogleFormParser
     {
         var fields = new List<GoogleFormField>();
 
-        string title = GetString(At(root, 3)) ?? GetString(At(At(root, 1), 8)) ?? "";
+        // Önce formun üstünde görünen başlık, yoksa Drive'daki dosya adı
+        string title = GetString(At(At(root, 1), 8)) ?? GetString(At(root, 3)) ?? "";
 
         JsonElement? items = At(At(root, 1), 1);
         if (items is not { ValueKind: JsonValueKind.Array })
