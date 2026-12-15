@@ -1,6 +1,10 @@
 using PDFtoImage;
 using SkiaSharp;
 using UglyToad.PdfPig;
+using System.Text.RegularExpressions;
+using DocumentFormat.OpenXml.Packaging;
+using W = DocumentFormat.OpenXml.Wordprocessing;
+using A = DocumentFormat.OpenXml.Drawing;
 
 namespace StajEvrakSistemi.Services;
 
@@ -72,7 +76,7 @@ public static class DocumentImageInspector
         var advisorNameLabel = approvalHeader == null ? null :
             words.FirstOrDefault(w => w.Text.StartsWith("Adı:") && w.Top > approvalHeader.Top);
 
-                if (stampLabel == null || signatureLabel == null || approvalHeader == null || studentDateLabel == null || advisorNameLabel == null)
+            if (stampLabel == null || signatureLabel == null || approvalHeader == null || studentDateLabel == null || advisorNameLabel == null)
         {
             result.Note = "Belgede imza/onay alanlarının etiketleri bulunamadı, görüntü kontrolü yapılamadı.";
             return result;
@@ -153,11 +157,8 @@ public static class DocumentImageInspector
                     continue;
 
                 SKColor c = bitmap.GetPixel(x0 + x, y0 + y);
-                double gray = 0.299 * c.Red + 0.587 * c.Green + 0.114 * c.Blue;
-                c.ToHsv(out _, out float saturation, out float value); // 0-100 arası
-
-                dark[y, x] = gray < 150;
-                colored[y, x] = saturation > 31 && value > 23 && value < 92;
+                dark[y, x] = IsDark(c);
+                colored[y, x] = IsStampColor(c);
             }
         }
 
@@ -192,6 +193,130 @@ public static class DocumentImageInspector
         }
 
         double total = width * height;
+        return (ink * 100.0 / total, color * 100.0 / total);
+    }
+
+
+    // ================= ORTAK: PİKSEL SINIFLANDIRMA =================
+
+    // Koyu piksel: imza (siyah ya da koyu lacivert kalem)
+    private static bool IsDark(SKColor c)
+    {
+        return 0.299 * c.Red + 0.587 * c.Green + 0.114 * c.Blue < 150;
+    }
+
+    // Canlı renkte ve orta/açık tonda piksel: kaşe (mavi, mor, kırmızı).
+    // Koyu lacivert imzalar buna girmez, IsDark tarafından imza sayılır.
+    private static bool IsStampColor(SKColor c)
+    {
+        c.ToHsv(out _, out float saturation, out float value); // 0-100 arası
+        return saturation > 31 && value > 50 && value < 92;
+    }
+
+    // ================= WORD (DOCX) =================
+    // Word'de imza ve kaşe, tablonun ilgili hücresine eklenmiş resimler olarak duruyor.
+    // Hücreyi etiketinden bulup içindeki resimlerin piksellerine bakıyoruz.
+
+    private const double DocxInkThreshold = 0.5;    // % - bu orandan fazla koyu piksel varsa imza var
+    private const double DocxStampThreshold = 2.0;  // % - bu orandan fazla renkli piksel varsa kaşe var
+
+    public static ImageCheckResult InspectDocx(string filePath)
+    {
+        var result = new ImageCheckResult();
+
+        using var document = WordprocessingDocument.Open(filePath, false);
+        var mainPart = document.MainDocumentPart;
+        var body = mainPart?.Document?.Body;
+
+        if (mainPart == null || body == null)
+        {
+            result.Note = "Word belgesinin içeriği okunamadı.";
+            return result;
+        }
+
+        // içinde başka tablo olmayan (en içteki) hücreler
+        var cells = body.Descendants<W.TableCell>()
+            .Where(cell => !cell.Descendants<W.Table>().Any())
+            .ToList();
+
+        var employerCell = FindCell(cells, @"İmza\s*/\s*Kaşe");
+        var studentCell = FindCell(cells, @"arz\s*ederim");
+        var advisorCell = FindCell(cells, @"Soyadı\s*:");
+
+        if (employerCell == null || studentCell == null || advisorCell == null)
+        {
+            result.Note = "Word belgesinde imza/onay hücreleri bulunamadı, görüntü kontrolü yapılamadı.";
+            return result;
+        }
+
+        var employer = AnalyzeCellImages(mainPart, employerCell);
+        var student = AnalyzeCellImages(mainPart, studentCell);
+        var advisor = AnalyzeCellImages(mainPart, advisorCell);
+
+        result.EmployerSignatureFound = employer.InkPercent > DocxInkThreshold;
+        result.EmployerStampFound = employer.ColorPercent > DocxStampThreshold;
+        result.StudentApprovalSigned = student.InkPercent > DocxInkThreshold || student.ColorPercent > DocxInkThreshold;
+        result.AdvisorApprovalSigned = advisor.InkPercent > DocxInkThreshold || advisor.ColorPercent > DocxInkThreshold;
+        result.Checked = true;
+
+        return result;
+    }
+
+    // Metni verilen kalıba uyan ilk hücreyi bulur
+    private static W.TableCell? FindCell(List<W.TableCell> cells, string pattern)
+    {
+        return cells.FirstOrDefault(cell => Regex.IsMatch(cell.InnerText, pattern, RegexOptions.IgnoreCase));
+    }
+
+    // Hücredeki tüm resimlerin koyu (imza) ve renkli (kaşe) piksel yüzdesini hesaplar
+    private static (double InkPercent, double ColorPercent) AnalyzeCellImages(
+        MainDocumentPart mainPart, W.TableCell cell)
+    {
+        long total = 0, ink = 0, color = 0;
+
+        foreach (var blip in cell.Descendants<A.Blip>())
+        {
+            // Blip: Word'deki resmin, dosyanın içindeki resim parçasına verdiği referans
+            string? relationshipId = blip.Embed?.Value;
+            if (relationshipId == null)
+                continue;
+
+            if (!mainPart.TryGetPartById(relationshipId, out var part) || part is not ImagePart imagePart)
+                continue;
+
+            // Resmi önce belleğe kopyalıyoruz: Word dosyasının içinden gelen akış (stream)
+            // geri sarılamıyor, bu da bazı resimlerin okunamamasına yol açıyordu.
+            byte[] imageBytes;
+            using (var stream = imagePart.GetStream())
+            using (var memory = new MemoryStream())
+            {
+                stream.CopyTo(memory);
+                imageBytes = memory.ToArray();
+            }
+
+            using var bitmap = SKBitmap.Decode(imageBytes);
+            if (bitmap == null)
+                continue;
+
+            for (int y = 0; y < bitmap.Height; y++)
+            {
+                for (int x = 0; x < bitmap.Width; x++)
+                {
+                    total++;
+                    SKColor c = bitmap.GetPixel(x, y);
+
+                    if (c.Alpha < 128)
+                        continue; // saydam arka plan
+
+                    if (IsStampColor(c)) color++;
+                    else if (IsDark(c)) ink++;
+                }
+            }
+        }
+
+        if (total == 0)
+            return (0, 0);
+
         return (ink * 100.0 / total, color * 100.0 / total);
     }
 }

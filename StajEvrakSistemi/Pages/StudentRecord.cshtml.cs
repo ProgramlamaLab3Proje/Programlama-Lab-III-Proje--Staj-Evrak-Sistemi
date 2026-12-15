@@ -199,9 +199,8 @@ public class StudentRecordModel : PageModel
                     ValidateDocumentFields(extractedFields);
 
 
-                    // PDF ise imza, kaşe ve onay alanlarını görüntü üzerinden kontrol et
-                    if (extension == ".pdf")
-                        CheckDocumentImages(filePath);
+                    // imza, kaşe ve onay alanlarını görüntü üzerinden kontrol et (PDF ve Word)
+                    CheckDocumentImages(filePath, extension);
 
                     UploadMessage = "Dosya yüklendi. Metin okundu ve öğrenci alanları çıkarma işlemi tamamlandı.";
                 }
@@ -294,14 +293,16 @@ public class StudentRecordModel : PageModel
         return StudentRecord.Nationality == "Yabancı";
     }
 
-        // PDF sayfasını resim olarak inceler: işveren imzası ve kaşesi var mı, onay alanları boş mu
-    private void CheckDocumentImages(string filePath)
+    // PDF veya Word belgesini inceler: işveren imzası ve kaşesi var mı, onay alanları boş mu
+    private void CheckDocumentImages(string filePath, string extension)
     {
         ImageCheckResult images;
 
         try
         {
-            images = DocumentImageInspector.InspectPdf(filePath);
+            images = extension == ".pdf"
+                ? DocumentImageInspector.InspectPdf(filePath)
+                : DocumentImageInspector.InspectDocx(filePath);
         }
         catch (Exception)
         {
