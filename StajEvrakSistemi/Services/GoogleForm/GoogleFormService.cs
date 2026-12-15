@@ -4,6 +4,7 @@ namespace StajEvrakSistemi.Services.GoogleForm;
 //  1- Biçim kontrolü (docs.google.com/forms veya forms.gle)
 //  2- Erişim kontrolü (sayfa açılıyor mu, oturum açma istiyor mu, form kapalı mı)
 //  3- Sorular ve entry ID'lerinin çıkarılması
+//  4- Soruların alanlarla eşleştirilmesi ve cevapların gönderilmesi (SubmitAsync)
 // HttpClient, Program.cs'de AddHttpClient<GoogleFormService>() ile verilir
 public class GoogleFormService
 {
@@ -78,6 +79,55 @@ public class GoogleFormService
 
             return GoogleFormCheckResult.Success(title, viewUrl, responseUrl, fields);
         }
+    }
+
+    // formu kontrol eder, soruları eşleştirir ve cevapları gönderir
+    public async Task<GoogleFormSubmitResult> SubmitAsync(
+        string? url, GoogleFormSubmissionData data, CancellationToken cancellationToken = default)
+    {
+        // form erişilebilir mi, soruları neler
+        GoogleFormCheckResult check = await CheckAsync(url, cancellationToken);
+        if (!check.IsValid)
+            return GoogleFormSubmitResult.Failure(check.ErrorMessage);
+
+        // sorular bizim alanlarımızla eşleşiyor mu?
+        GoogleFormMapping mapping = GoogleFormFieldMapper.Map(check.Fields);
+        if (!mapping.CanSubmit)
+        {
+            string questions = string.Join(", ",
+                mapping.UnknownQuestions.Where(q => q.IsRequired).Select(q => q.Title));
+            return GoogleFormSubmitResult.Failure(
+                $"Formda sistemin tanımadığı zorunlu soru(lar) var: {questions}");
+        }
+
+        // cevapları hazırla ve gönder
+        var answers = GoogleFormAnswerBuilder.Build(mapping, data);
+        if (answers.Count == 0)
+            return GoogleFormSubmitResult.Failure("Forma gönderilecek bilgi bulunamadı.");
+
+        try
+        {
+            using var content = new FormUrlEncodedContent(answers);
+            using HttpResponseMessage response =
+                await _httpClient.PostAsync(check.ResponseUrl, content, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return GoogleFormSubmitResult.Failure(
+                    $"Form gönderilemedi (HTTP {(int)response.StatusCode}). " +
+                    "Zorunlu bir sorunun cevabı eksik ya da bir seçenek formdakiyle uyuşmuyor olabilir.");
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            return GoogleFormSubmitResult.Failure("Form gönderilemedi: istek zaman aşımına uğradı.");
+        }
+        catch (HttpRequestException)
+        {
+            return GoogleFormSubmitResult.Failure("Form gönderilemedi. İnternet bağlantısını kontrol ediniz.");
+        }
+
+        return GoogleFormSubmitResult.Success();
     }
 
     // .../viewform veya .../formResponse sonekini istenen sonekle değiştirir
