@@ -7,6 +7,57 @@
 
 <div class="container mt-4">
     <h2 class="mb-4">Başvuruları Görüntüle</h2>
+    @{
+        // hangi sekmede olduğunu kontrol eder Tamamlandı seçilmişsese ikinci sekme aktif olur
+        bool tamamlandiSekmesi = Model.Status == BelgeDurumu.Tamamlandi;
+    }
+
+    @* sekmeler *@
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item">
+            <a class="nav-link @(tamamlandiSekmesi ? "" : "active")" asp-page="/Admin/Applications">
+                Başvurular
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link @(tamamlandiSekmesi ? "active" : "")" asp-page="/Admin/Applications" asp-route-Status="Tamamlandi">
+                Tamamlananlar
+            </a>
+        </li>
+    </ul>
+
+    <form method="get" class="row g-2 align-items-end mb-4">
+
+        @if (tamamlandiSekmesi)
+        {
+            <input type="hidden" name="Status" value="Tamamlandi" />
+        }
+        else
+        {
+            <div class="col-md-3">
+                <label class="form-label small text-muted">Durum</label>
+                <select name="Status" class="form-select">
+                    <option value="">Tümü</option>
+                    <option value="Yuklendi" selected="@(Model.Status == BelgeDurumu.Yuklendi)">Yüklendi</option>
+                    <option value="Inceleniyor" selected="@(Model.Status == BelgeDurumu.Inceleniyor)">İnceleniyor</option>
+                    <option value="Hatali_Eksik" selected="@(Model.Status == BelgeDurumu.Hatali_Eksik)">Hatalı / Eksik</option>
+                    <option value="Onaylandi" selected="@(Model.Status == BelgeDurumu.Onaylandi)">Onaylandı</option>
+                </select>
+            </div>
+        }
+
+        <div class="col-md-5">
+            <label class="form-label small text-muted">Ara</label>
+            <input type="text" name="Search" value="@Model.Search" class="form-control"
+                   placeholder="Ad, soyad veya öğrenci no" />
+        </div>
+
+        <div class="col-md-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Filtrele</button>
+            <a class="btn btn-outline-secondary" asp-page="/Admin/Applications"
+               asp-route-Status="@(tamamlandiSekmesi ? "Tamamlandi" : null)">Temizle</a>
+        </div>
+    </form>
 
     @if (Model.Applications.Count == 0)
     {
@@ -24,6 +75,7 @@
                         <th>Bölüm</th>
                         <th>Yükleme Tarihi</th>
                         <th>Durum</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -46,6 +98,9 @@
                             <td>@record.Department</td>
                             <td>@record.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td>
                             <td><span class="badge bg-@renk">@metin</span></td>
+                            <td>
+                                <a asp-page="/Admin/Details" asp-route-id="@record.Id" class="btn btn-sm btn-outline-primary">Detay</a>
+                            </td>
                         </tr>
                     }
                 </tbody>

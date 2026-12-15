@@ -92,6 +92,8 @@ public class StudentRecordModel : PageModel
             IsUploadSuccess = false;
             return Page();
         }
+        // formdan sahte rapor satırı gönderilmesini engeller, raporu sadece sunucu doldurur
+        StudentRecord.ValidationReports.Clear();
 
         await ValidateAndSaveEk16Async();
         if (!IsUploadSuccess)
@@ -182,7 +184,7 @@ public class StudentRecordModel : PageModel
                 if (string.IsNullOrWhiteSpace(extractedText))
                 {
                     UploadMessage = "Dosya yüklendi ancak metin okunamadı.";
-                    DocumentErrors.Add("Belgeden metin okunamadı."); 
+                    AddError("Belge", "Metin okunamadı.");
                 }
                 else
                 {
@@ -194,7 +196,11 @@ public class StudentRecordModel : PageModel
                         StudentRecord
                     );
 
-                    ValidateDocumentFields(extractedFields); 
+                    ValidateDocumentFields(extractedFields);
+
+
+                    // imza, kaşe ve onay alanlarını görüntü üzerinden kontrol et (PDF ve Word)
+                    CheckDocumentImages(filePath, extension);
 
                     UploadMessage = "Dosya yüklendi. Metin okundu ve öğrenci alanları çıkarma işlemi tamamlandı.";
                 }
@@ -219,14 +225,14 @@ public class StudentRecordModel : PageModel
     }
 
 
-    // belgeden okunan alanları validator'lardan geçirir, bulunan hataları DocumentErrors listesine ekler
+    // belgeden okunan alanları kurallardan geçirir, bulunan hataları AddError ile hem ekrana hem rapora ekler
     private void ValidateDocumentFields(ExtractedStudentFields fields)
     {
+        // ----- 1) FORMAT KONTROLLERİ (validator'lar) -----
         // her satır: alanın adı, belgedeki değeri, kullanılacak validator
-        // TODO: uyruk henüz belgeden okunmuyor, şimdilik T.C. vatandaşı kabul ediliyor
         var checks = new List<(string FieldName, string? Value, BaseValidator Validator)>
         {
-            ("T.C. Kimlik No", fields.TcKimlikNo, new TcValidator()),
+            ("T.C. Kimlik No", fields.TcKimlikNo, new TcValidator(IsForeignStudent(fields))),
             ("E-posta", fields.Email, new EmailValidator()),
             ("Telefon", fields.Phone, new PhoneValidator()),
             ("Adres", fields.Address, new AddressValidator())
@@ -237,14 +243,99 @@ public class StudentRecordModel : PageModel
             var result = check.Validator.Validate(check.Value ?? "");
 
             if (!result.IsValid)
-                DocumentErrors.Add($"{check.FieldName}: {result.ErrorMessage}");
+                AddError(check.FieldName, result.ErrorMessage);
         }
 
+        // ----- 2) ONAY ALANLARI BOŞ OLMALI -----
+        if (fields.StudentApprovalText != null)
+            AddError("Öğrenci onayı", $"Bu kısım boş bırakılmalıdır (belgede \"{fields.StudentApprovalText}\" yazıyor).");
+
+        if (fields.AdvisorApprovalText != null)
+            AddError("Staj danışmanı onayı", $"Bu kısım boş bırakılmalıdır (belgede \"{fields.AdvisorApprovalText}\" yazıyor).");
+
+        // ----- 3) İŞVEREN KISMI TAM OLMALI -----
+        // (kaşe ve imza görüntü işleme adımında ayrıca kontrol edilecek)
+        var employerFields = new List<(string FieldName, string? Value)>
+        {
+            ("İşveren adı soyadı", fields.EmployerName),
+            ("İşveren görev / unvanı", fields.EmployerTitle),
+            ("İşveren e-posta adresi", fields.EmployerEmail),
+            ("İşveren telefon numarası", fields.EmployerPhone)
+        };
+
+        foreach (var employerField in employerFields)
+        {
+            if (string.IsNullOrWhiteSpace(employerField.Value))
+                AddError(employerField.FieldName, "İşveren kısmı eksiksiz doldurulmalıdır.");
+        }
+
+        // ----- 4) BELGE ↔ FORM KARŞILAŞTIRMASI -----
         // belgedeki bilgi ile öğrencinin girdiği bilgi uyuşmuyorsa onu da hata say
         foreach (var comparison in ComparisonResults.Where(c => !c.IsMatch))
         {
-            DocumentErrors.Add(
-                $"{comparison.FieldName}: belgedeki bilgi ({comparison.DocumentValue}) girilen bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
+            AddError(
+                comparison.FieldName,
+                $"Belgedeki bilgi ({comparison.DocumentValue}) girilen bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
         }
+    }
+
+    // Öğrenci yabancı uyruklu mu? Önce belgedeki uyruğa bakar ("38472910510 / T.C."),
+    // belgede okunamadıysa formda seçilen uyruğu kullanır.
+    private bool IsForeignStudent(ExtractedStudentFields fields)
+    {
+        if (!string.IsNullOrWhiteSpace(fields.Nationality))
+        {
+            // "T.C.", "TC", "T.C" gibi yazımların hepsi Türk vatandaşı sayılır
+            string normalized = fields.Nationality.Replace(".", "").Replace(" ", "").ToUpperInvariant();
+            return normalized != "TC";
+        }
+
+        return StudentRecord.Nationality == "Yabancı";
+    }
+
+    // PDF veya Word belgesini inceler: işveren imzası ve kaşesi var mı, onay alanları boş mu
+    private void CheckDocumentImages(string filePath, string extension)
+    {
+        ImageCheckResult images;
+
+        try
+        {
+            images = extension == ".pdf"
+                ? DocumentImageInspector.InspectPdf(filePath)
+                : DocumentImageInspector.InspectDocx(filePath);
+        }
+        catch (Exception)
+        {
+            // görüntü işleme hata verirse sessizce geçmiyoruz, raporda görünsün
+            AddError("Görüntü kontrolü", "İmza ve kaşe kontrolü yapılamadı, belge elle incelenmelidir.");
+            return;
+        }
+
+        if (!images.Checked)
+            return; // etiketler bulunamadı (ör. taranmış PDF): OCR eklenince kontrol edilecek
+
+        if (!images.EmployerSignatureFound)
+            AddError("İşveren imzası", "İmza / Kaşe alanında imza bulunamadı.");
+
+        if (!images.EmployerStampFound)
+            AddError("İşveren kaşesi", "İmza / Kaşe alanında kaşe bulunamadı.");
+
+        if (images.StudentApprovalSigned)
+            AddError("Öğrenci onayı", "Bu kısım boş bırakılmalıdır (imza tespit edildi).");
+
+        if (images.AdvisorApprovalSigned)
+            AddError("Staj danışmanı onayı", "Bu kısım boş bırakılmalıdır (imza tespit edildi).");
+    }
+
+    // hatayı hem ekranda gösterilen listeye hem de veritabanına kaydedilecek rapora ekler
+    private void AddError(string fieldName, string message)
+    {
+        DocumentErrors.Add($"{fieldName}: {message}");
+
+        StudentRecord.ValidationReports.Add(new ValidationReport
+        {
+            FieldName = fieldName,
+            Message = message
+        });
     }
 }

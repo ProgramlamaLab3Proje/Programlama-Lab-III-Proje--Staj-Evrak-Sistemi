@@ -1,0 +1,169 @@
+﻿@page "{id:int}"
+@model StajEvrakSistemi.Pages.Admin.DetailsModel
+@using StajEvrakSistemi.Models
+@{
+    ViewData["Title"] = "Başvuru Detayı";
+    var a = Model.Application!; 
+
+    // statü rozeti
+    var (renk, metin) = a.Status switch
+    {
+        BelgeDurumu.Yuklendi     => ("secondary", "Yüklendi"),
+        BelgeDurumu.Inceleniyor  => ("info",      "İnceleniyor"),
+        BelgeDurumu.Hatali_Eksik => ("danger",    "Hatalı / Eksik"),
+        BelgeDurumu.Onaylandi    => ("primary",   "Onaylandı"),
+        BelgeDurumu.Tamamlandi   => ("success",   "Tamamlandı"),
+        _                        => ("light",     a.Status.ToString())
+    };
+}
+
+<div class="container mt-4">
+
+    @* geri dön , başlık ve statü *@
+    <a asp-page="/Admin/Applications" class="btn btn-link px-0 mb-2">&larr; Başvurulara dön</a>
+    <div class="d-flex align-items-center gap-3 mb-4">
+        <h2 class="mb-0">@a.Name @a.Surname</h2>
+        <span class="badge bg-@renk fs-6">@metin</span>
+    </div>
+
+    @* işlem sonrası TempData ile gelen başarı / hata mesajları fonksiyonları *@
+    @if (TempData["Success"] is string ok)
+    {
+        <div class="alert alert-success">@ok</div>
+    }
+    @if (TempData["Error"] is string err)
+    {
+        <div class="alert alert-danger">@err</div>
+    }
+
+    <div class="row g-4">
+
+        @* solda öğrencinin formda girdiği bilgiler *@
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header fw-bold">Başvuru Formu Bilgileri</div>
+                <div class="card-body">
+                    <dl class="row mb-0">
+                        <dt class="col-sm-5">Öğrenci No</dt>      <dd class="col-sm-7">@a.StudentNumber</dd>
+                        <dt class="col-sm-5">T.C. / Kimlik No</dt><dd class="col-sm-7">@a.NationalId</dd>
+                        <dt class="col-sm-5">Uyruk</dt>           <dd class="col-sm-7">@a.Nationality</dd>
+                        <dt class="col-sm-5">Doğum Tarihi</dt>    <dd class="col-sm-7">@a.BirthDate.ToString("dd.MM.yyyy")</dd>
+                        <dt class="col-sm-5">Bölüm</dt>           <dd class="col-sm-7">@a.Department</dd>
+                        <dt class="col-sm-5">E-posta</dt>         <dd class="col-sm-7">@a.Email</dd>
+                        <dt class="col-sm-5">Telefon</dt>         <dd class="col-sm-7">@a.PhoneNumber</dd>
+                        <dt class="col-sm-5">Adres</dt>           <dd class="col-sm-7">@a.Address</dd>
+                        <dt class="col-sm-5">Önceki Staj Günü</dt><dd class="col-sm-7">@a.PreviousInternshipDays</dd>
+                        <dt class="col-sm-5">Yükleme Tarihi</dt>  <dd class="col-sm-7">@a.CreatedAt.ToString("dd.MM.yyyy HH:mm")</dd>
+                    </dl>
+                </div>
+                <div class="card-footer small text-muted">
+                    @* student tablosundan formdaki bilgiyle karşılaştırabilmek için hesap bilgisi alınır *@
+                    Hesap sahibi: @a.Student?.Name @a.Student?.Surname (@a.Student?.Email)
+                </div>
+            </div>
+        </div>
+
+        @* sağda belge ve hata raporu *@
+        <div class="col-lg-6">
+
+            <div class="card mb-4">
+                <div class="card-header fw-bold">Yüklenen Belge</div>
+                <div class="card-body">
+                    @if (string.IsNullOrEmpty(a.DocumentPath))
+                    {
+                        <span class="text-muted">Belge bulunamadı.</span>
+                    }
+                    else
+                    {
+                        @* belgeyi yeni sekmede açar *@
+                        <a asp-page-handler="Document" asp-route-id="@a.Id" target="_blank" class="btn btn-outline-primary">
+                            Belgeyi görüntüle
+                        </a>
+                    }
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header fw-bold">
+                    Doğrulama Raporu
+                    <span class="badge bg-secondary ms-1">@a.ValidationReports.Count</span>
+                </div>
+                <div class="card-body p-0">
+                    @if (a.ValidationReports.Count == 0)
+                    {
+                        <div class="p-3 text-success">Belgede hata bulunmadı.</div>
+                    }
+                    else
+                    {
+                        <table class="table mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3" style="width: 35%">Alan</th>
+                                    <th class="pe-3">Hata</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var issue in a.ValidationReports)
+                                {
+                                    <tr>
+                                        <td class="ps-3 fw-semibold">@issue.FieldName</td>
+                                        <td class="pe-3">@issue.Message</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </div>
+            </div>
+
+            <div class="card mt-4">
+                <div class="card-header fw-bold">İşlemler</div>
+                <div class="card-body d-flex flex-wrap gap-2">
+
+                    @if (Model.CanMoveTo(BelgeDurumu.Inceleniyor))
+                    {
+                        <form method="post" asp-page-handler="ChangeStatus" asp-route-id="@a.Id">
+                            <input type="hidden" name="newStatus" value="@BelgeDurumu.Inceleniyor" />
+                            <button type="submit" class="btn btn-info">İncelemeye al</button>
+                        </form>
+                    }
+
+                    @if (Model.CanMoveTo(BelgeDurumu.Onaylandi))
+                    {
+                        <form method="post" asp-page-handler="ChangeStatus" asp-route-id="@a.Id">
+                            <input type="hidden" name="newStatus" value="@BelgeDurumu.Onaylandi" />
+                            <button type="submit" class="btn btn-primary">Onayla</button>
+                        </form>
+                    }
+
+                    @if (Model.CanMoveTo(BelgeDurumu.Hatali_Eksik))
+                    {
+                        <form method="post" asp-page-handler="ChangeStatus" asp-route-id="@a.Id">
+                            <input type="hidden" name="newStatus" value="@BelgeDurumu.Hatali_Eksik" />
+                            <button type="submit" class="btn btn-outline-danger">Hatalı / Eksik işaretle</button>
+                        </form>
+                    }
+
+                    @if (Model.CanMoveTo(BelgeDurumu.Tamamlandi))
+                    {
+                        @* geri alınamaz bir işlem olduğu için onay istenir *@
+                        <form method="post" asp-page-handler="ChangeStatus" asp-route-id="@a.Id"
+                              onsubmit="return confirm('Tamamlandı statüsü geri alınamaz. Emin misiniz?');">
+                            <input type="hidden" name="newStatus" value="@BelgeDurumu.Tamamlandi" />
+                            <button type="submit" class="btn btn-success">Tamamlandı olarak işaretle</button>
+                        </form>
+                    }
+
+                    @if (a.Status == BelgeDurumu.Tamamlandi)
+                    {
+                        <span class="text-muted">Bu başvuru tamamlandı, statüsü değiştirilemez.</span>
+                    }
+                    else if (a.Status == BelgeDurumu.Hatali_Eksik)
+                    {
+                        <span class="text-muted">Öğrencinin düzeltilmiş belge yüklemesi bekleniyor.</span>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

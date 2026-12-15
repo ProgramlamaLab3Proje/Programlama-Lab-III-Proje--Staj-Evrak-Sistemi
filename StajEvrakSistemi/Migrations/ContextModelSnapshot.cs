@@ -259,6 +259,30 @@ namespace StajEvrakSistemi.Migrations
                     b.ToTable("StudentRecords");
                 });
 
+            modelBuilder.Entity("StajEvrakSistemi.Models.ValidationReport", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FieldName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("StudentRecordId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentRecordId");
+
+                    b.ToTable("ValidationReports");
+                });
+
             modelBuilder.Entity("StajEvrakSistemi.Models.StudentRecord", b =>
                 {
                     b.HasOne("StajEvrakSistemi.Models.Student", "Student")
@@ -270,9 +294,25 @@ namespace StajEvrakSistemi.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("StajEvrakSistemi.Models.ValidationReport", b =>
+                {
+                    b.HasOne("StajEvrakSistemi.Models.StudentRecord", "StudentRecord")
+                        .WithMany("ValidationReports")
+                        .HasForeignKey("StudentRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("StudentRecord");
+                });
+
             modelBuilder.Entity("StajEvrakSistemi.Models.Student", b =>
                 {
                     b.Navigation("Records");
+                });
+
+            modelBuilder.Entity("StajEvrakSistemi.Models.StudentRecord", b =>
+                {
+                    b.Navigation("ValidationReports");
                 });
 #pragma warning restore 612, 618
         }

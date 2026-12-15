@@ -2,24 +2,90 @@ using System.Text.RegularExpressions;
 
 namespace StajEvrakSistemi.Services;
 
-// Belgeden çıkarılan öğrenci bilgilerini tutar.
-public class ExtractedStudentFields // bilgileri birbirinden ayırarak ExtractedStudentFields nesnesine yerleştirir
+// Belgeden çıkarılan bilgileri tutar.
+public class ExtractedStudentFields
 {
+    // ----- Öğrenci -----
     public string? TcKimlikNo { get; set; }
+    public string? Nationality { get; set; }          // "T.C." veya yabancı uyruk
+    public string? Department { get; set; }
     public string? FullName { get; set; }
+    public string? PreviousInternshipDays { get; set; }
     public string? StudentNumber { get; set; }
     public string? BirthDate { get; set; }
     public string? AcademicYear { get; set; }
     public string? Email { get; set; }
     public string? Phone { get; set; }
     public string? Address { get; set; }
+    public string? HealthAssistanceStatus { get; set; } // işaretli kutucuğun numarası: "1"-"6"
+
+    // ----- Staj yapılan yer -----
+    public string? FirmName { get; set; }
+    public string? IsAbroad { get; set; }              // "E" / "H"
+    public string? ServiceArea { get; set; }
+    public string? StartDate { get; set; }
+    public string? EndDate { get; set; }
+    public string? FirmPhone { get; set; }
+    public string? FirmFax { get; set; }               // boş bırakılabilir
+    public string? InternshipDays { get; set; }
+    public string? FirmEmail { get; set; }
+    public string? WorksOnWeekends { get; set; }       // "E" / "H"
+    public string? FirmWebsite { get; set; }
+    public string? EmployeeCount { get; set; }
+    public string? EngineerCount { get; set; }
+    public string? IsPaid { get; set; }                // "E" / "H"
+    public string? FirmAddress { get; set; }
+
+    // ----- İşveren veya yetkili -----
+    public string? EmployerName { get; set; }
+    public string? EmployerTitle { get; set; }
+    public string? EmployerEmail { get; set; }
+    public string? EmployerPhone { get; set; }
+
+    // ----- Onay alanları (boş olmaları gerekiyor) -----
+    // Bilgisayarda yazılmış bir şey varsa burada görünür. El ile atılan imzalar görüntüden kontrol edilecek.
+    public string? StudentApprovalText { get; set; }
+    public string? AdvisorApprovalText { get; set; }
 }
 
 public static class DocumentFieldExtractor
 {
+    // Staj yapılan yer bölümündeki etiketler (alan adı → etiketin regex'i)
+    private static readonly Dictionary<string, string> FirmLabels = new()
+    {
+        ["FirmName"] = @"Adı",
+        ["IsAbroad"] = @"Yurtdışı\s*Stajı\s*mı\s*\?\s*\(\s*E\s*/\s*H\s*\)",
+        ["ServiceArea"] = @"Hizmet\s*Alanı",
+        ["StartDate"] = @"Staj\s*Başlama\s*Tarihi",
+        ["FirmPhone"] = @"Telefon\s*No",
+        ["EndDate"] = @"Staj\s*Bitiş\s*Tarihi",
+        ["FirmFax"] = @"Fax\s*No",
+        ["InternshipDays"] = @"Staj\s*Gün\s*Sayısı",
+        ["FirmEmail"] = @"E-Posta\s*Adresi",
+        ["WorksOnWeekends"] = @"Hafta\s*Sonu\s*Çalışılıyor\s*mu\s*\?\s*\(\s*E\s*/\s*H\s*\)",
+        ["FirmWebsite"] = @"Web\s*Adresi",
+        ["EmployeeCount"] = @"Çalışan\s*Sayısı",
+        ["EngineerCount"] = @"Mühendis\s*Sayısı",
+        ["IsPaid"] = @"Ücret\s*Alıyor\s*mu\s*\?\s*\(\s*E\s*/\s*H\s*\)\s*-?\s*(\(\*\*\))?",
+        ["FirmAddress"] = @"Adres\s*Bilgisi"
+    };
+
+    // İşveren bölümündeki etiketler. "İmza / Kaşe"nin değeri yok (görüntüden kontrol edilecek),
+    // sadece bir önceki alanın nerede bittiğini bulmak için listede.
+    private static readonly Dictionary<string, string> EmployerLabels = new()
+    {
+        ["EmployerName"] = @"Adı\s*Soyadı",
+        ["EmployerTitle"] = @"Görev\s*/\s*Unvanı",
+        ["SignatureStamp"] = @"İmza\s*/\s*Kaşe",
+        ["EmployerEmail"] = @"E-Posta\s*adresi",
+        ["EmployerPhone"] = @"Telefon\s*No"
+    };
+
     public static ExtractedStudentFields ExtractStudentFields(string text)
     {
         var fields = new ExtractedStudentFields();
+
+        // ================= ÖĞRENCİ BÖLÜMÜ =================
 
         string tcSection = ExtractBetweenLabels(
             text,
@@ -27,8 +93,34 @@ public static class DocumentFieldExtractor
             @"BÖLÜMÜ"
         ) ?? string.Empty;
 
-        var tcMatch = Regex.Match(tcSection, @"\b\d{11}\b"); // tcSection içerisinde 11 basamaklı bir sayı arar
+        var tcMatch = Regex.Match(tcSection, @"\b\d{11}\b"); // 11 basamaklı bir sayı arar
         fields.TcKimlikNo = tcMatch.Success ? tcMatch.Value : null;
+
+        // "38472910510 / T.C." → eğik çizgiden sonrası uyruk
+        var nationalityMatch = Regex.Match(tcSection, @"\d{11}\s*/\s*(.+)");
+        fields.Nationality = nationalityMatch.Success
+            ? nationalityMatch.Groups[1].Value.Trim()
+            : null;
+
+        // Giriş paragrafında "Bölümünde" kelimesi geçtiği için bölüm ve önceki staj günü
+        // sadece öğrenci tablosunun içinde aranıyor.
+        string studentSection = ExtractBetweenLabels(
+            text,
+            @"ÖĞRENCİNİN",
+            @"STAJ\s*YAPILAN\s*YERİN"
+        ) ?? string.Empty;
+
+        fields.Department = ExtractBetweenLabels(
+            studentSection,
+            @"BÖLÜMÜ",
+            @"ADI\s*SOYADI"
+        );
+
+        fields.PreviousInternshipDays = ExtractBetweenLabels(
+            studentSection,
+            @"DAHA\s*ÖNCE\s*YAPTIĞI\s*STAJ\s*GÜN\s*SAYISI",
+            @"DOĞUM\s*TARİHİ"
+        );
 
         fields.FullName = ExtractBetweenLabels(
             text,
@@ -60,21 +152,11 @@ public static class DocumentFieldExtractor
             @"İKAMETGÂH\s*ADRESİ"
         ) ?? string.Empty;
 
-        var emailMatch = Regex.Match(
-            contactSection,
-            @"[\w.%+-]+@[\w.-]+"
-        );
-
+        var emailMatch = Regex.Match(contactSection, @"[\w.%+-]+@[\w.-]+");
         fields.Email = emailMatch.Success ? emailMatch.Value : null;
 
-        var phoneMatch = Regex.Match(
-            contactSection,
-            @"\+?\d[\d\s().-]*\d"
-        );
-
-        fields.Phone = phoneMatch.Success
-            ? phoneMatch.Value.Trim()
-            : null;
+        var phoneMatch = Regex.Match(contactSection, @"\+?\d[\d\s().-]*\d");
+        fields.Phone = phoneMatch.Success ? phoneMatch.Value.Trim() : null;
 
         fields.Address = ExtractBetweenLabels(
             text,
@@ -82,7 +164,115 @@ public static class DocumentFieldExtractor
             @"SAĞLIK\s*YARDIM\s*STATÜSÜ"
         );
 
+        // Sağlık yardım statüsü: "1-☐2-☒ 3-☐..." → işaretli kutunun numarası
+        var healthMatch = Regex.Match(text, @"([1-6])\s*-\s*[☒☑✓✔■]");
+        fields.HealthAssistanceStatus = healthMatch.Success ? healthMatch.Groups[1].Value : null;
+
+        // ================= STAJ YAPILAN YER =================
+
+        string firmSection = ExtractBetweenLabels(
+            text,
+            @"STAJ\s*YAPILAN\s*YERİN",
+            @"İŞVEREN\s*VEYA\s*YETKİLİNİN"
+        ) ?? string.Empty;
+
+        var firm = ExtractLabeledValues(firmSection, FirmLabels);
+
+        fields.FirmName = firm["FirmName"];
+        fields.IsAbroad = firm["IsAbroad"];
+        fields.ServiceArea = firm["ServiceArea"];
+        fields.StartDate = firm["StartDate"];
+        fields.FirmPhone = firm["FirmPhone"];
+        fields.EndDate = firm["EndDate"];
+        fields.FirmFax = firm["FirmFax"];
+        fields.InternshipDays = firm["InternshipDays"];
+        fields.FirmEmail = firm["FirmEmail"];
+        fields.WorksOnWeekends = firm["WorksOnWeekends"];
+        fields.FirmWebsite = firm["FirmWebsite"];
+        fields.EmployeeCount = firm["EmployeeCount"];
+        fields.EngineerCount = firm["EngineerCount"];
+        fields.IsPaid = firm["IsPaid"];
+        fields.FirmAddress = firm["FirmAddress"];
+
+        // ================= İŞVEREN =================
+
+        string employerSection = ExtractBetweenLabels(
+            text,
+            @"İŞVEREN\s*VEYA\s*YETKİLİNİN",
+            @"ÖĞRENCİNİN\s*ONAYI"
+        ) ?? string.Empty;
+
+        var employer = ExtractLabeledValues(employerSection, EmployerLabels);
+
+        fields.EmployerName = employer["EmployerName"];
+        fields.EmployerTitle = employer["EmployerTitle"];
+        fields.EmployerEmail = employer["EmployerEmail"];
+        fields.EmployerPhone = employer["EmployerPhone"];
+
+        // ================= ONAY ALANLARI =================
+
+        // Öğrenci onayı: "...arz ederim Tarih: ... İmza: ..." kısmı. Etiketleri silince bir şey kalıyorsa doldurulmuş demektir.
+        string? studentApproval = ExtractBetweenLabels(text, @"arz\s*ederim", @"Adı\s*:");
+        fields.StudentApprovalText = RemoveLabels(studentApproval, @"(Tarih|İmza)\s*:");
+
+        // Danışman onayı: "Adı: Soyadı: Tarih: İmza:" kısmı.
+        // PDF'te bu kısım sayfanın sonunda, Word'de ise arkasından "ÖNEMLİ NOT" paragrafı geliyor.
+        // Bu yüzden ya "ÖNEMLİ NOT"a ya da metnin sonuna kadar okuyoruz.
+        var advisorMatch = Regex.Match(
+            text,
+            @"Adı\s*:(.*?)(?=ÖNEMLİ\s*NOT|$)",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        fields.AdvisorApprovalText = advisorMatch.Success
+            ? RemoveLabels(advisorMatch.Groups[1].Value, @"(Adı|Soyadı|Tarih|İmza)\s*:")
+            : null;
+
         return fields;
+    }
+
+    // Bir bölümdeki etiketlerin değerlerini okur.
+    // Her etiketin değeri: kendisinden sonra gelen ilk etikete kadar olan metin.
+    // Böylece satırların sırası değişse de (ör. OCR çıktısında) değerler doğru etikete bağlanır.
+    private static Dictionary<string, string?> ExtractLabeledValues(
+        string sectionText,
+        Dictionary<string, string> labels)
+    {
+        // her etiketin bölümdeki ilk konumunu bul
+        var positions = new List<(string Key, int Start, int End)>();
+
+        foreach (var label in labels)
+        {
+            var match = Regex.Match(sectionText, label.Value, RegexOptions.IgnoreCase);
+            if (match.Success)
+                positions.Add((label.Key, match.Index, match.Index + match.Length));
+        }
+
+        positions.Sort((a, b) => a.Start.CompareTo(b.Start));
+
+        var result = labels.Keys.ToDictionary(key => key, key => (string?)null);
+
+        for (int i = 0; i < positions.Count; i++)
+        {
+            int valueStart = positions[i].End;
+            int valueEnd = i + 1 < positions.Count ? positions[i + 1].Start : sectionText.Length;
+
+            if (valueEnd < valueStart)
+                continue;
+
+            string value = Regex.Replace(sectionText[valueStart..valueEnd], @"\s+", " ").Trim();
+            result[positions[i].Key] = value.Length > 0 ? value : null;
+        }
+
+        return result;
+    }
+
+    // Etiketleri (ör. "Tarih:", "İmza:") silip geriye kalan metni döndürür. Bir şey kalmadıysa null.
+    private static string? RemoveLabels(string? text, string labelPattern)
+    {
+        if (text == null)
+            return null;
+
+        string rest = Regex.Replace(text, labelPattern, "", RegexOptions.IgnoreCase).Trim();
+        return rest.Length > 0 ? rest : null;
     }
 
     // İki alan başlığı arasındaki metni bulur.
@@ -100,8 +290,8 @@ public static class DocumentFieldExtractor
         if (!match.Success)
             return null;
 
-        // PDF'te satıra sığmayan değerler alt satıra bölünür (örn. "+90 532 123 \n45 67")
-        // arka arkaya gelen boşluk ve satır sonlarını tek boşluğa indirir
+        // PDF'te satıra sığmayan değerler alt satıra bölünür (örn. "+90 532 123 \n45 67").
+        // Arka arkaya gelen boşluk ve satır sonlarını tek boşluğa indiriyoruz.
         return Regex.Replace(match.Groups[1].Value, @"\s+", " ").Trim();
     }
 }
