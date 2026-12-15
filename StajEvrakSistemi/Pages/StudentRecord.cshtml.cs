@@ -198,6 +198,11 @@ public class StudentRecordModel : PageModel
 
                     ValidateDocumentFields(extractedFields);
 
+
+                    // PDF ise imza, kaşe ve onay alanlarını görüntü üzerinden kontrol et
+                    if (extension == ".pdf")
+                        CheckDocumentImages(filePath);
+
                     UploadMessage = "Dosya yüklendi. Metin okundu ve öğrenci alanları çıkarma işlemi tamamlandı.";
                 }
             }
@@ -287,6 +292,38 @@ public class StudentRecordModel : PageModel
         }
 
         return StudentRecord.Nationality == "Yabancı";
+    }
+
+        // PDF sayfasını resim olarak inceler: işveren imzası ve kaşesi var mı, onay alanları boş mu
+    private void CheckDocumentImages(string filePath)
+    {
+        ImageCheckResult images;
+
+        try
+        {
+            images = DocumentImageInspector.InspectPdf(filePath);
+        }
+        catch (Exception)
+        {
+            // görüntü işleme hata verirse sessizce geçmiyoruz, raporda görünsün
+            AddError("Görüntü kontrolü", "İmza ve kaşe kontrolü yapılamadı, belge elle incelenmelidir.");
+            return;
+        }
+
+        if (!images.Checked)
+            return; // etiketler bulunamadı (ör. taranmış PDF): OCR eklenince kontrol edilecek
+
+        if (!images.EmployerSignatureFound)
+            AddError("İşveren imzası", "İmza / Kaşe alanında imza bulunamadı.");
+
+        if (!images.EmployerStampFound)
+            AddError("İşveren kaşesi", "İmza / Kaşe alanında kaşe bulunamadı.");
+
+        if (images.StudentApprovalSigned)
+            AddError("Öğrenci onayı", "Bu kısım boş bırakılmalıdır (imza tespit edildi).");
+
+        if (images.AdvisorApprovalSigned)
+            AddError("Staj danışmanı onayı", "Bu kısım boş bırakılmalıdır (imza tespit edildi).");
     }
 
     // hatayı hem ekranda gösterilen listeye hem de veritabanına kaydedilecek rapora ekler
