@@ -7,6 +7,7 @@ using StajEvrakSistemi.Models;
 using StajEvrakSistemi.Services;
 using StajEvrakSistemi.Utility;
 using StajEvrakSistemi.Validators;
+using StajEvrakSistemi.Services.GoogleForm;
 
 namespace StajEvrakSistemi.Pages;
 
@@ -16,12 +17,14 @@ public class StudentRecordModel : PageModel
     private readonly InternshipCalendarService _calendarService = new();
     private readonly Context _context;
     private readonly StatusService _statusService;
+    private readonly GoogleFormService _googleFormService;
     private string? _savedFileName;
 
-    public StudentRecordModel(Context context, StatusService statusService)
+    public StudentRecordModel(Context context, StatusService statusService, GoogleFormService googleFormService)
     {
         _context = context;
         _statusService = statusService; // statü geçişlerini kurallara uygun yapmak için
+        _googleFormService = googleFormService; // google form bağlantı kontrolü için
     }
 
     [BindProperty]
@@ -56,6 +59,7 @@ public class StudentRecordModel : PageModel
     public List<DocumentFieldComparison> ComparisonResults { get; set; } = new();
     // belgede bulunan hataları tutar (kural ihlalleri + form ile uyuşmazlıklar)
     public List<string> DocumentErrors { get; set; } = new();
+    public string? GoogleFormError { get; set; }  // google form bağlantısı geçersizse pop-up'ta gösterilecek mesaj
     public void OnGet()
     {
     }
@@ -94,6 +98,33 @@ public class StudentRecordModel : PageModel
         }
         // formdan sahte rapor satırı gönderilmesini engeller, raporu sadece sunucu doldurur
         StudentRecord.ValidationReports.Clear();
+
+        // Google Form bağlantısı kontrolü 
+        // belge kaydedilmeden önce yapılır; geçersizse pop-up gösterilir ve başvuru kaydedilmez
+        GoogleFormCheckResult formCheck = await _googleFormService.CheckAsync(StudentRecord.GoogleFormUrl);
+        if (!formCheck.IsValid)
+        {
+            GoogleFormError = formCheck.ErrorMessage;
+            UploadMessage = "Google Form bağlantısı geçersiz olduğu için başvuru kaydedilmedi.";
+            IsUploadSuccess = false;
+            return Page();
+        }
+
+        // formdaki sorular sistemin gönderebileceği bilgilerle uyuşuyor mu?
+        // (tanınmayan zorunlu bir soru varsa ileride form doldurulamaz)
+        GoogleFormMapping mapping = GoogleFormFieldMapper.Map(formCheck.Fields);
+        if (!mapping.CanSubmit)
+        {
+            string questions = string.Join(", ",
+                mapping.UnknownQuestions.Where(q => q.IsRequired).Select(q => q.Title));
+            GoogleFormError = $"Formda sistemin dolduramayacağı zorunlu soru(lar) var: {questions}";
+            UploadMessage = "Google Form bağlantısı uygun olmadığı için başvuru kaydedilmedi.";
+            IsUploadSuccess = false;
+            return Page();
+        }
+
+        // forms.gle kısa bağlantısı yerine formun tam adresini kaydet
+        StudentRecord.GoogleFormUrl = formCheck.ViewUrl;
 
         await ValidateAndSaveEk16Async();
         if (!IsUploadSuccess)
