@@ -8,5 +8,6 @@
         public string? DocumentPath { get; set; }
         public BelgeDurumu Status { get; set; } = BelgeDurumu.Yuklendi;
         public List<ValidationReport> ValidationReports { get; set; } = new();
+        public string? GoogleFormUrl { get; set; }
     }
 }

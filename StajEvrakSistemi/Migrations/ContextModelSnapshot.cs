@@ -214,6 +214,9 @@ namespace StajEvrakSistemi.Migrations
                     b.Property<string>("FaxNumber")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("GoogleFormUrl")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("HealthAssistanceStatus")
                         .IsRequired()
                         .HasColumnType("TEXT");

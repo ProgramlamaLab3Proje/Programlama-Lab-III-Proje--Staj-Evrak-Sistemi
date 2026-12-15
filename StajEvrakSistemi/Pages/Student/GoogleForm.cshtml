@@ -22,10 +22,21 @@
                     <input type="text" class="form-control" asp-for="FormUrl"
                            placeholder="https://docs.google.com/forms/d/e/.../viewform veya https://forms.gle/..." />
                     <button type="submit" class="btn btn-primary">Bağlantıyı Kontrol Et</button>
+                    <button type="submit" class="btn btn-outline-success" asp-page-handler="SendTest">Test Cevabı Gönder</button>
                 </div>
             </form>
         </div>
     </div>
+
+    @* Test gönderiminin sonucu *@
+    @if (Model.SubmitResult is { } submit)
+    {
+        <div class="alert @(submit.IsSuccess ? "alert-success" : "alert-danger")">
+            @(submit.IsSuccess
+                ? "Test cevabı forma gönderildi. Google Forms'ta formun \"Yanıtlar\" sekmesini kontrol edin."
+                : submit.ErrorMessage)
+        </div>
+    }
 
     @if (Model.Result is { IsValid: true } result)
     {

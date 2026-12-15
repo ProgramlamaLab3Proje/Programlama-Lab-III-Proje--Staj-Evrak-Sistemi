@@ -215,8 +215,8 @@
 
                         <!-- Google Form URL alanı -->
                         <div class="mb-3">
-                            <label for="googleFormUrl" class="form-label fw-bold">Staj Teslim Google Form URL'si</label>
-                            <input type="url" class="form-control" id="googleFormUrl" name="GoogleFormUrl" placeholder="https://forms.gle/..." />
+                            <label asp-for="StudentRecord.GoogleFormUrl" class="form-label fw-bold">Staj Teslim Google Form URL'si</label>
+                            <input type="text" class="form-control" asp-for="StudentRecord.GoogleFormUrl" placeholder="https://forms.gle/..." />
                         </div>
 
                         <div class="d-flex gap-2">
@@ -361,6 +361,27 @@
     </form>
 </div>
 
+@* Google Form bağlantısı geçersizse gösterilen pop-up *@
+@if (!string.IsNullOrEmpty(Model.GoogleFormError))
+{
+    <div class="modal fade" id="googleFormErrorModal" tabindex="-1" aria-labelledby="googleFormErrorTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title" id="googleFormErrorTitle">Geçersiz Google Form Bağlantısı</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body">
+                    @Model.GoogleFormError
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tamam</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 
 @section Scripts {
     <!-- Flatpickr Kütüphanesi -->
@@ -369,4 +390,14 @@
     <script src="https://cdn.jsdelivr.net/npm/flatpickr@@4.6.13/dist/l10n/tr.js"></script>
 
     <script src="~/Pages/StudentRecord.cshtml.js" asp-append-version="true"></script>
+
+    @* Google Form bağlantısı geçersizse pop-up'ı açar *@
+    @if (!string.IsNullOrEmpty(Model.GoogleFormError))
+    {
+        <script>
+            document.addEventListener("DOMContentLoaded", function() {
+                new bootstrap.Modal(document.getElementById("googleFormErrorModal")).show();
+            });
+        </script>
+    }
 }
