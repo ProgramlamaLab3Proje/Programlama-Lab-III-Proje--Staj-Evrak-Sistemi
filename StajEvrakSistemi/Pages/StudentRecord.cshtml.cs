@@ -18,13 +18,15 @@ public class StudentRecordModel : PageModel
     private readonly Context _context;
     private readonly StatusService _statusService;
     private readonly GoogleFormService _googleFormService;
+    private readonly IOcrService _ocrService;
     private string? _savedFileName;
 
-    public StudentRecordModel(Context context, StatusService statusService, GoogleFormService googleFormService)
+    public StudentRecordModel(Context context, StatusService statusService, GoogleFormService googleFormService, IOcrService ocrService)
     {
         _context = context;
         _statusService = statusService; // statü geçişlerini kurallara uygun yapmak için
         _googleFormService = googleFormService; // google form bağlantı kontrolü için
+        _ocrService = ocrService; // resim ve taranmış belgeleri okumak için
     }
 
     [BindProperty]
@@ -234,6 +236,50 @@ public class StudentRecordModel : PageModel
                     CheckDocumentImages(filePath, extension);
 
                     UploadMessage = "Dosya yüklendi. Metin okundu ve öğrenci alanları çıkarma işlemi tamamlandı.";
+                }
+            }
+            
+            else if (extension == ".jpg" || extension == ".jpeg" || extension == ".png")
+            {
+                // fotoğraf veya taranmış belge: metni Azure OCR ile okuyoruz
+                if (!_ocrService.IsConfigured)
+                {
+                    // Azure anahtarı girilmemişse (ör. user-secrets ayarlanmamış bilgisayar) çökmesin
+                    UploadMessage = "Dosya yüklendi ancak fotoğraf okuma servisi ayarlı değil.";
+                    AddError("Belge", "Fotoğraf okunamadı, belge elle incelenmelidir.");
+                }
+                else
+                {
+                    OcrResult ocr;
+                    try
+                    {
+                        ocr = await _ocrService.ReadAsync(filePath);
+                    }
+                    catch (Exception)
+                    {
+                        // internet yoksa veya Azure hata verirse başvuru yine kaydedilsin, raporda görünsün
+                        UploadMessage = "Dosya yüklendi ancak fotoğraf okunamadı.";
+                        AddError("Belge", "Fotoğraf okuma servisine ulaşılamadı, belge elle incelenmelidir.");
+                        IsUploadSuccess = true;
+                        return;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(ocr.Content))
+                    {
+                        UploadMessage = "Dosya yüklendi ancak metin okunamadı.";
+                        AddError("Belge", "Metin okunamadı.");
+                    }
+                    else
+                    {
+                        // PDF/DOCX ile aynı adımlar: alanları çıkar, formla karşılaştır, kurallardan geçir
+                        var extractedFields = DocumentFieldExtractor.ExtractStudentFields(ocr.Content);
+
+                        ComparisonResults = DocumentComparisonService.Compare(extractedFields, StudentRecord);
+
+                        ValidateDocumentFields(extractedFields);
+
+                        UploadMessage = $"Dosya yüklendi. Fotoğraftan {ocr.Words.Count} kelime okundu ve alanlar kontrol edildi.";
+                    }
                 }
             }
             else
