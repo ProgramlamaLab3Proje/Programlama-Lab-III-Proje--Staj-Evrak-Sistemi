@@ -264,15 +264,6 @@ public class StudentRecordModel : PageModel
                         return;
                     }
 
-                    // GEÇİCİ TEST: OCR sonucunu dosyaya yazıp ne okuduğuna bakıyoruz
-                    System.IO.File.WriteAllText("debug_ocr.json",
-                        System.Text.Json.JsonSerializer.Serialize(ocr,
-                            new System.Text.Json.JsonSerializerOptions
-                            {
-                                WriteIndented = true,
-                                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                            }));
-
                     if (string.IsNullOrWhiteSpace(ocr.Content))
                     {
                         UploadMessage = "Dosya yüklendi ancak metin okunamadı.";
