@@ -117,16 +117,24 @@ public static class DocumentComparisonService
     private static string NormalizeAddress(string value)
     {
         // Türkçe kurallarına göre küçük harfe çeviriyoruz (İ → i, I → ı).
-        // Kullanıcı "KOCAELI" gibi noktasız I ile yazarsa da eşleşsin diye ı'ları i yapıyoruz.
-        string lower = value
-            .ToLower(CultureInfo.GetCultureInfo("tr-TR"))
-            .Replace('ı', 'i');
+        string lower = value.ToLower(CultureInfo.GetCultureInfo("tr-TR"));
+
+        // Türkçe harfleri sadeleştiriyoruz. Böylece hem "KOCAELI" gibi noktasız I ile yazılanlar,
+        // hem de el yazısında OCR'ın noktasını/çengelini kaçırdığı harfler ("Yesilova") eşleşir.
+        lower = lower
+            .Replace('ı', 'i')
+            .Replace('ş', 's')
+            .Replace('ğ', 'g')
+            .Replace('ü', 'u')
+            .Replace('ö', 'o')
+            .Replace('ç', 'c');
 
         // Formda mahalle ve cadde ayrı kutularda girildiği için kullanıcı "Mah.", "Cad." yazmayabilir.
         // Karşılaştırmada bu ekleri yok sayıyoruz ("Atakent Mah." ile "Atakent" eşleşsin).
+        // (harfler yukarıda sadeleştirildiği için "sokağı" burada "sokagi" olarak yazılı)
         lower = Regex.Replace(
             lower,
-            @"\b(mahallesi|mahalle|mah|caddesi|cadde|cad|sokaği|sokak|sok|bulvari|bulvar|blv|no|daire)\b",
+            @"\b(mahallesi|mahalle|mah|caddesi|cadde|cad|sokagi|sokak|sok|bulvari|bulvar|blv|no|daire)\b",
             "");
 
         return Regex.Replace(lower, @"[^\p{L}\p{N}]", "");

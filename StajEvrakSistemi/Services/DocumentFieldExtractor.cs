@@ -81,6 +81,26 @@ public static class DocumentFieldExtractor
         ["EmployerPhone"] = @"Telefon\s*No"
     };
 
+
+    // Öğrenci onayı kutusunda basılı olan cümle. Fotoğraflarda OCR bu cümleyi danışman
+    // kısmıyla karıştırabiliyor, bu yüzden onay alanlarını kontrol etmeden önce siliyoruz.
+    private const string PrintedApprovalSentence =
+        "Belge üzerindeki bilgilerin doğru olduğunu bildirir, staj yapacağım firmanın iş yeri " +
+        "kurallarına uyacağımı, öğrencilik sıfatına yakışmayan hiçbir eylem ve fiilde " +
+        "bulunmayacağıma, üniversitem ve fakültem adına iyi bir çalışma sergileyeceğimi arz ederim";
+
+    // Basılı cümlenin kelimelerini metinden tek tek siler, geriye elle yazılanlar kalır.
+    private static string RemovePrintedApprovalWords(string text)
+    {
+        foreach (string word in PrintedApprovalSentence.Split(' '))
+        {
+            string clean = word.Trim(',', '.');
+            text = Regex.Replace(text, @"\b" + Regex.Escape(clean) + @"\b[,.]?", "", RegexOptions.IgnoreCase);
+        }
+
+        return text;
+    }
+
     public static ExtractedStudentFields ExtractStudentFields(string text)
     {
         var fields = new ExtractedStudentFields();
@@ -92,6 +112,10 @@ public static class DocumentFieldExtractor
             @"T\.C\.\s*KİMLİK\s*NO\s*/\s*UYRUĞU",
             @"BÖLÜMÜ"
         ) ?? string.Empty;
+
+        // OCR el yazısındaki rakamları bazen parçalara ayırıyor ("3847 2910510"),
+        // bu yüzden iki rakam arasındaki boşlukları siliyoruz
+        tcSection = Regex.Replace(tcSection, @"(?<=\d)\s+(?=\d)", "");
 
         var tcMatch = Regex.Match(tcSection, @"\b\d{11}\b"); // 11 basamaklı bir sayı arar
         fields.TcKimlikNo = tcMatch.Success ? tcMatch.Value : null;
@@ -165,7 +189,8 @@ public static class DocumentFieldExtractor
         );
 
         // Sağlık yardım statüsü: "1-☐2-☒ 3-☐..." → işaretli kutunun numarası
-        var healthMatch = Regex.Match(text, @"([1-6])\s*-\s*[☒☑✓✔■]");
+        // Fotoğraflarda Azure OCR işaretli kutuyu "2- :selected:" şeklinde yazıyor
+        var healthMatch = Regex.Match(text, @"([1-6])\s*-\s*(?:[☒☑✓✔■]|:selected:)");
         fields.HealthAssistanceStatus = healthMatch.Success ? healthMatch.Groups[1].Value : null;
 
         // ================= STAJ YAPILAN YER =================
@@ -222,8 +247,10 @@ public static class DocumentFieldExtractor
             text,
             @"Adı\s*:(.*?)(?=ÖNEMLİ\s*NOT|$)",
             RegexOptions.IgnoreCase | RegexOptions.Singleline);
-        fields.AdvisorApprovalText = advisorMatch.Success
-            ? RemoveLabels(advisorMatch.Groups[1].Value, @"(Adı|Soyadı|Tarih|İmza)\s*:")
+                fields.AdvisorApprovalText = advisorMatch.Success
+            ? RemoveLabels(
+                RemovePrintedApprovalWords(advisorMatch.Groups[1].Value),
+                @"(Adı|Soyadı|Tarih|İmza)\s*:")
             : null;
 
         return fields;
