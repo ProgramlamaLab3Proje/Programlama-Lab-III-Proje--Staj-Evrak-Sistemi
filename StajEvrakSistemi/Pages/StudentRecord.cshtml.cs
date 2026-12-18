@@ -216,11 +216,34 @@ public class StudentRecordModel : PageModel
             {
                 string extractedText = DocumentTextExtractor.ExtractText(filePath);
 
-                if (string.IsNullOrWhiteSpace(extractedText))
+                if (string.IsNullOrWhiteSpace(extractedText) && extension == ".pdf")
+                {
+                    // İçinde metin olmayan PDF büyük ihtimalle taranmış bir belge.
+                    // İlk sayfayı resme çevirip fotoğraf gibi Azure OCR ile okuyoruz.
+                    string imagePath = Path.ChangeExtension(filePath, ".jpg");
+                    try
+                    {
+                        DocumentImageInspector.SavePdfPageAsJpeg(filePath, imagePath);
+                        await ProcessWithOcrAsync(imagePath, "Taranmış PDF'ten");
+                    }
+                    catch (Exception)
+                    {
+                        UploadMessage = "Dosya yüklendi ancak PDF okunamadı.";
+                        AddError("Belge", "Taranmış PDF okunamadı, belge elle incelenmelidir.");
+                    }
+                    finally
+                    {
+                        // geçici resmi siliyoruz, asıl belge PDF olarak kayıtlı duruyor
+                        if (System.IO.File.Exists(imagePath))
+                            System.IO.File.Delete(imagePath);
+                    }
+                }
+                else if (string.IsNullOrWhiteSpace(extractedText))
                 {
                     UploadMessage = "Dosya yüklendi ancak metin okunamadı.";
                     AddError("Belge", "Metin okunamadı.");
                 }
+
                 else
                 {
                     var extractedFields =
@@ -243,72 +266,10 @@ public class StudentRecordModel : PageModel
             
             else if (extension == ".jpg" || extension == ".jpeg" || extension == ".png")
             {
-                // fotoğraf veya taranmış belge: metni Azure OCR ile okuyoruz
-                if (!_ocrService.IsConfigured)
-                {
-                    // Azure anahtarı girilmemişse (ör. user-secrets ayarlanmamış bilgisayar) çökmesin
-                    UploadMessage = "Dosya yüklendi ancak fotoğraf okuma servisi ayarlı değil.";
-                    AddError("Belge", "Fotoğraf okunamadı, belge elle incelenmelidir.");
-                }
-                else
-                {
-                    OcrResult ocr;
-                    try
-                    {
-                        ocr = await _ocrService.ReadAsync(filePath);
-                    }
-                    catch (Exception)
-                    {
-                        // internet yoksa veya Azure hata verirse başvuru yine kaydedilsin, raporda görünsün
-                        UploadMessage = "Dosya yüklendi ancak fotoğraf okunamadı.";
-                        AddError("Belge", "Fotoğraf okuma servisine ulaşılamadı, belge elle incelenmelidir.");
-                        IsUploadSuccess = true;
-                        return;
-                    }
-
-                    if (string.IsNullOrWhiteSpace(ocr.Content))
-                    {
-                        UploadMessage = "Dosya yüklendi ancak metin okunamadı.";
-                        AddError("Belge", "Metin okunamadı.");
-                    }
-                    
-                    else
-                    {
-                        // PDF/DOCX ile aynı adımlar: alanları çıkar, formla karşılaştır, kurallardan geçir
-                        var extractedFields = DocumentFieldExtractor.ExtractStudentFields(ocr.Content);
-
-                        ComparisonResults = DocumentComparisonService.Compare(extractedFields, StudentRecord);
-
-                        // imza, kaşe ve onay kutuları: Azure'un verdiği kelime konumlarına göre
-                        ImageCheckResult images;
-                        try
-                        {
-                            images = DocumentImageInspector.InspectImage(filePath, ocr);
-                        }
-                        catch (Exception)
-                        {
-                            images = new ImageCheckResult(); // Checked = false → aşağıda "elle incelenmeli" denir
-                        }
-
-                        // Fotoğrafta OCR yan yana duran iki onay kutusunun yazılarını karıştırabiliyor.
-                        // Konuma göre bulduğumuz yazılar daha güvenilir, metinden çıkarılanların yerine onları kullanıyoruz.
-                        if (images.Checked)
-                        {
-                            extractedFields.StudentApprovalText = images.StudentApprovalText;
-                            extractedFields.AdvisorApprovalText = images.AdvisorApprovalText;
-                        }
-
-                        ValidateDocumentFields(extractedFields);
-
-                        if (images.Checked)
-                            ReportImageCheck(images);
-                        else
-                            AddError("Görüntü kontrolü", "İmza ve kaşe kontrolü yapılamadı, belge elle incelenmelidir.");
-
-                        UploadMessage = $"Dosya yüklendi. Fotoğraftan {ocr.Words.Count} kelime okundu ve alanlar kontrol edildi.";
-                    }
-                }
+                // fotoğraf: metni ve imza/kaşe alanlarını Azure OCR ile okuyoruz
+                await ProcessWithOcrAsync(filePath, "Fotoğraftan");
             }
+
             else
             {
                 UploadMessage = "Dosya yüklendi. Bu format için metin okuma henüz yapılmıyor.";
@@ -326,6 +287,78 @@ public class StudentRecordModel : PageModel
             UploadMessage = "Dosya kaydedilemedi. Klasöre erişim izni bulunmuyor.";
             IsUploadSuccess = false;
         }
+    }
+
+    // Fotoğrafı veya taranmış belgeyi Azure OCR ile okuyup PDF/Word ile aynı kontrollerden geçirir.
+    // sourceLabel: mesajda görünecek kaynak ("Fotoğraftan", "Taranmış PDF'ten")
+    private async Task ProcessWithOcrAsync(string imagePath, string sourceLabel)
+    {
+        if (!_ocrService.IsConfigured)
+        {
+            // Azure anahtarı girilmemişse (ör. user-secrets ayarlanmamış bilgisayar) çökmesin
+            UploadMessage = "Dosya yüklendi ancak belge okuma servisi ayarlı değil.";
+            AddError("Belge", "Belge otomatik okunamadı, elle incelenmelidir.");
+            return;
+        }
+
+        OcrResult ocr;
+        try
+        {
+            ocr = await _ocrService.ReadAsync(imagePath);
+        }
+        catch (Exception)
+        {
+            // internet yoksa veya Azure hata verirse başvuru yine kaydedilsin, raporda görünsün
+            UploadMessage = "Dosya yüklendi ancak belge okunamadı.";
+            AddError("Belge", "Belge okuma servisine ulaşılamadı, belge elle incelenmelidir.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ocr.Content))
+        {
+            UploadMessage = "Dosya yüklendi ancak metin okunamadı.";
+            AddError("Belge", "Metin okunamadı.");
+            return;
+        }
+
+        // PDF/DOCX ile aynı adımlar: alanları çıkar, formla karşılaştır, kurallardan geçir
+        var extractedFields = DocumentFieldExtractor.ExtractStudentFields(ocr.Content);
+
+
+        // çok satırlı adres hücresini metin sırası yerine kelimelerin konumundan okumak daha güvenilir
+        string? positionalAddress = DocumentFieldExtractor.ExtractAddressByPosition(ocr);
+        if (positionalAddress != null)
+            extractedFields.Address = positionalAddress;
+
+        ComparisonResults = DocumentComparisonService.Compare(extractedFields, StudentRecord);
+
+        // imza, kaşe ve onay kutuları: Azure'un verdiği kelime konumlarına göre
+        ImageCheckResult images;
+        try
+        {
+            images = DocumentImageInspector.InspectImage(imagePath, ocr);
+        }
+        catch (Exception)
+        {
+            images = new ImageCheckResult(); // Checked = false → aşağıda "elle incelenmeli" denir
+        }
+
+        // OCR yan yana duran iki onay kutusunun yazılarını karıştırabiliyor.
+        // Konuma göre bulduğumuz yazılar daha güvenilir, metinden çıkarılanların yerine onları kullanıyoruz.
+        if (images.Checked)
+        {
+            extractedFields.StudentApprovalText = images.StudentApprovalText;
+            extractedFields.AdvisorApprovalText = images.AdvisorApprovalText;
+        }
+
+        ValidateDocumentFields(extractedFields);
+
+        if (images.Checked)
+            ReportImageCheck(images);
+        else
+            AddError("Görüntü kontrolü", "İmza ve kaşe kontrolü yapılamadı, belge elle incelenmelidir.");
+
+        UploadMessage = $"Dosya yüklendi. {sourceLabel} {ocr.Words.Count} kelime okundu ve alanlar kontrol edildi.";
     }
 
 

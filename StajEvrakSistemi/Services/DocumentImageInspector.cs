@@ -116,6 +116,21 @@ public static class DocumentImageInspector
         return result;
     }
 
+
+    // Taranmış PDF'in ilk sayfasını JPEG olarak kaydeder (Azure OCR'a göndermek için).
+    // PNG yerine JPEG: Azure'un ücretsiz planı 4 MB'tan büyük dosyaları kabul etmiyor, PNG bu sınırı aşabiliyor.
+    public static void SavePdfPageAsJpeg(string pdfPath, string jpegPath)
+    {
+        byte[] pdfBytes = File.ReadAllBytes(pdfPath);
+
+        using SKBitmap bitmap = Conversion.ToImage(pdfBytes, page: 0, options: new RenderOptions(Dpi: 200));
+        using SKImage image = SKImage.FromBitmap(bitmap);
+        using SKData data = image.Encode(SKEncodedImageFormat.Jpeg, 90);
+        using FileStream stream = File.Create(jpegPath);
+
+        data.SaveTo(stream);
+    }
+
     // Bölgedeki koyu (imza) ve renkli (kaşe) piksellerin yüzdesini hesaplar.
     // Basılı kelimeler ve tablo çizgileri hesaba katılmaz.
     private static (double InkPercent, double ColorPercent) AnalyzeRegion(
