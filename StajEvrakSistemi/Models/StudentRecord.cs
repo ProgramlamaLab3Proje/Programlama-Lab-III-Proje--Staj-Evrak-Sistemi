@@ -9,5 +9,11 @@
         public BelgeDurumu Status { get; set; } = BelgeDurumu.Yuklendi;
         public List<ValidationReport> ValidationReports { get; set; } = new();
         public string? GoogleFormUrl { get; set; }
+        public DateTime? InternshipStartDate { get; set; }
+        public DateTime? InternshipEndDate { get; set; }
+        public int? InternshipDays { get; set; }
+        public string CompanyName { get; set; } = "";
+        public string CompanyAddress { get; set; } = "";
+        public bool IsAbroad { get; set; }
     }
 }

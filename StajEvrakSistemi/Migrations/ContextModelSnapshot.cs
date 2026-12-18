@@ -197,6 +197,14 @@ namespace StajEvrakSistemi.Migrations
                     b.Property<DateTime>("BirthDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CompanyAddress")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CompanyName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -220,6 +228,18 @@ namespace StajEvrakSistemi.Migrations
                     b.Property<string>("HealthAssistanceStatus")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("InternshipDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("InternshipEndDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("InternshipStartDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsAbroad")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
                         .IsRequired()
