@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -354,6 +356,60 @@ public class StudentRecordModel : PageModel
                 comparison.FieldName,
                 $"Belgedeki bilgi ({comparison.DocumentValue}) girilen bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
         }
+
+
+        // ----- 5) MÜHENDİS SAYISI -----
+        // kural: en az 1 olmalı (5'in altındaysa çıkacak uyarı kutusu arayüzde ayrıca yapılacak)
+        var engineerMatch = Regex.Match(fields.EngineerCount ?? "", @"\d+");
+
+        if (!engineerMatch.Success)
+            AddError("Mühendis sayısı", "Belgede mühendis sayısı bulunamadı.");
+        else if (int.Parse(engineerMatch.Value) < 1)
+            AddError("Mühendis sayısı", "Mühendis sayısı en az 1 olmalıdır.");
+
+        // ----- 6) ÖĞRETİM YILI -----
+        // kural: "2025-2026 Bahar" gibi ardışık iki yıl + yarıyıl; staj tarihi de bu yıllardan birinde olmalı
+        var yearMatch = Regex.Match(
+            fields.AcademicYear ?? "",
+            @"(\d{4})\s*-\s*(\d{4})\s*(Güz|Bahar|Yaz)?",
+            RegexOptions.IgnoreCase);
+
+        if (!yearMatch.Success)
+        {
+            AddError("Öğretim yılı", "Öğretim yılı \"2025-2026 Bahar\" biçiminde yazılmalıdır.");
+        }
+        else
+        {
+            int firstYear = int.Parse(yearMatch.Groups[1].Value);
+            int secondYear = int.Parse(yearMatch.Groups[2].Value);
+
+            if (secondYear != firstYear + 1)
+                AddError("Öğretim yılı", $"Yıllar ardışık olmalıdır (belgede \"{firstYear}-{secondYear}\" yazıyor).");
+
+            if (!yearMatch.Groups[3].Success)
+                AddError("Öğretim yılı", "Yarıyıl bilgisi (Güz / Bahar / Yaz) yazılmalıdır.");
+
+            DateTime? startDate = ParseDocumentDate(fields.StartDate);
+
+            // yıllar ardışık değilse zaten hata verdik; tarih uyumunu sadece doğru yazılmış öğretim yılı için kontrol ediyoruz
+            if (secondYear == firstYear + 1 && startDate != null
+                && startDate.Value.Year != firstYear && startDate.Value.Year != secondYear)
+                AddError("Öğretim yılı", $"Staj başlangıç tarihi ({startDate:dd.MM.yyyy}) bu öğretim yılı ile uyumlu değil.");
+        }
+    }
+
+    // belgedeki tarihi okur. OCR bazen araya boşluk koyuyor ("06.07. 2026"), önce boşlukları siliyoruz.
+    private static DateTime? ParseDocumentDate(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        string cleaned = Regex.Replace(value, @"\s+", "");
+
+        return DateTime.TryParseExact(cleaned, "dd.MM.yyyy", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out DateTime date)
+            ? date
+            : null;
     }
 
     // Öğrenci yabancı uyruklu mu? Önce belgedeki uyruğa bakar ("38472910510 / T.C."),
