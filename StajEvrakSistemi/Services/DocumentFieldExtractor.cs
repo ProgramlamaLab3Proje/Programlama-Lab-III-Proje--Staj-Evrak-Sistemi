@@ -321,4 +321,49 @@ public static class DocumentFieldExtractor
         // Arka arkaya gelen boşluk ve satır sonlarını tek boşluğa indiriyoruz.
         return Regex.Replace(match.Groups[1].Value, @"\s+", " ").Trim();
     }
+
+    // OCR'da çok satırlı adres hücresi, yanındaki "Sağlık yardım statüsü" hücresiyle karışabiliyor
+    // (Azure bazen adresin son satırını sağlık hücresinin arkasına yazıyor).
+    // Bu yüzden adresi kelimelerin konumuna göre topluyoruz: "İKAMETGÂH ADRESİ" etiketinin sağında,
+    // "SAĞLIK" etiketinin solunda ve "STAJ YAPILAN YERİN" başlığının üstünde kalan kelimeler.
+    public static string? ExtractAddressByPosition(OcrResult ocr)
+    {
+        var words = ocr.Words;
+
+        var label = words.FirstOrDefault(w => w.Text.StartsWith("İKAMETG"));
+        if (label == null)
+            return null;
+
+        double h = label.Bottom - label.Top; // bir satırın yüksekliği
+
+        var labelEnd = words.FirstOrDefault(w => w.Text.StartsWith("ADRES") && Math.Abs(w.Top - label.Top) < h);
+        var healthLabel = words.FirstOrDefault(w => w.Text.StartsWith("SAĞLIK"));
+        var nextSection = words.FirstOrDefault(w => w.Text.StartsWith("YAPILAN") && w.Top > label.Top);
+
+        if (labelEnd == null || healthLabel == null || nextSection == null)
+            return null;
+
+        // adres hücresinin içinde kalan kelimeler, yukarıdan aşağıya
+        var addressWords = words
+            .Where(w => w.Left >= labelEnd.Right && w.Right <= healthLabel.Left &&
+                        w.Top >= label.Top - h / 2 && w.Bottom <= nextSection.Top)
+            .OrderBy(w => w.Top)
+            .ToList();
+
+        if (addressWords.Count == 0)
+            return null;
+
+        // aynı yükseklikteki kelimeleri bir satır sayıp her satırı soldan sağa diziyoruz
+        var lines = new List<List<OcrWord>>();
+        foreach (var word in addressWords)
+        {
+            if (lines.Count == 0 || word.Top > lines[^1][0].Top + h * 0.6)
+                lines.Add(new List<OcrWord>());
+
+            lines[^1].Add(word);
+        }
+
+        return string.Join(" ", lines.Select(line =>
+            string.Join(" ", line.OrderBy(w => w.Left).Select(w => w.Text))));
+    }
 }
