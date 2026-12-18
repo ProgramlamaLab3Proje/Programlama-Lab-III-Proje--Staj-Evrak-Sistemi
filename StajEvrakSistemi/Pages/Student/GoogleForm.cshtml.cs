@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using StajEvrakSistemi.Services.GoogleForm;
 using StajEvrakSistemi.Utility;
+using StajEvrakSistemi.Models;
+using StajEvrakSistemi.Services;
 
 namespace StajEvrakSistemi.Pages.Student;
 
@@ -36,29 +38,39 @@ public class GoogleFormModel : PageModel
         return Page();
     }
 
-    // Test Cevabı Gönder düğmesi: örnek verilerle forma cevap gönderir.
-    // Gerçek veriler ileride Ek-16'dan gelecek
+    // Test Cevabı Gönder düğmesi: belgeden okunmuş gibi örnek verileri
+    // dönüştürücüden geçirip forma gönderir
     public async Task<IActionResult> OnPostSendTestAsync(CancellationToken cancellationToken)
     {
-        var testData = new GoogleFormSubmissionData
+        // Belgeden okunmuş gibi örnek veriler (OCR'ın üretebileceği yazım farklılıklarıyla)
+        var fields = new ExtractedStudentFields
         {
             Department = "Yazılım Mühendisliği",
-            Term = "2026-2027 Güz",
-            FirstName = "Test",
-            LastName = "Öğrenci",
-            NationalId = "12345678901",
+            AcademicYear = "2026-2027 GÜZ DÖNEMİ",
             Nationality = "T.C.",
+            HealthAssistanceStatus = "1",
+            StartDate = "05.07. 2027",
+            EndDate = "02.08.2027",
+            InternshipDays = "20",
+            IsAbroad = "H",
+            FirmName = "Örnek Yazılım A.Ş.",
+            FirmAddress = "Başiskele, Kocaeli"
+        };
+
+        // Öğrencinin formda girdiği örnek bilgiler
+        var record = new StudentRecord
+        {
+            Name = "Test",
+            Surname = "Öğrenci",
+            NationalId = "12345678901",
             BirthDate = new DateTime(2004, 5, 10),
-            HealthAssistanceStatus = 1,
-            InternshipStartDate = new DateTime(2027, 7, 1),
-            InternshipEndDate = new DateTime(2027, 7, 28),
-            InternshipDays = 20,
-            IsAbroad = false,
-            CompanyNameAndAddress = "Örnek Yazılım A.Ş. - Başiskele, Kocaeli",
             StudentNumber = "123456789",
             PhoneNumber = "+90 555 555 55 55",
-            Email = "test@example.com"
+            Email = "test@example.com",
+            Department = "Yazılım Mühendisliği"
         };
+
+        var testData = GoogleFormDataConverter.Convert(fields, record);
 
         SubmitResult = await _googleFormService.SubmitAsync(FormUrl, testData, cancellationToken);
         return Page();
