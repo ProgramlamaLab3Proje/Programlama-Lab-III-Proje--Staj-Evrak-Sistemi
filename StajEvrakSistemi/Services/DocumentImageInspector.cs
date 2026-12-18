@@ -17,6 +17,8 @@ public class ImageCheckResult
     public bool StudentApprovalSigned { get; set; }   // öğrenci onay kısmında imza var mı (olmamalı)
     public bool AdvisorApprovalSigned { get; set; }   // danışman onay kısmında imza var mı (olmamalı)
     public string? Note { get; set; }                 // kontrol yapılamadıysa nedeni
+    public string? StudentApprovalText { get; set; }  // fotoğrafta öğrenci onay kutusuna elle yazılanlar
+    public string? AdvisorApprovalText { get; set; }  // fotoğrafta danışman onay kutusuna elle yazılanlar
 }
 
 // PDF sayfasını resme çevirip imza, kaşe ve onay alanlarını piksel yoğunluğuna göre kontrol eder.
@@ -76,7 +78,7 @@ public static class DocumentImageInspector
         var advisorNameLabel = approvalHeader == null ? null :
             words.FirstOrDefault(w => w.Text.StartsWith("Adı:") && w.Top > approvalHeader.Top);
 
-            if (stampLabel == null || signatureLabel == null || approvalHeader == null || studentDateLabel == null || advisorNameLabel == null)
+        if (stampLabel == null || signatureLabel == null || approvalHeader == null || studentDateLabel == null || advisorNameLabel == null)
         {
             result.Note = "Belgede imza/onay alanlarının etiketleri bulunamadı, görüntü kontrolü yapılamadı.";
             return result;
@@ -318,5 +320,287 @@ public static class DocumentImageInspector
             return (0, 0);
 
         return (ink * 100.0 / total, color * 100.0 / total);
+    }
+
+
+    // ================= FOTOĞRAF / TARANMIŞ BELGE (OCR) =================
+    // Fotoğrafın içinde "şu yazı şurada" bilgisi yok, etiketlerin konumunu Azure OCR'dan alıyoruz.
+    // Fotoğrafta ışık her yerde aynı değil (gölge, sarımsı kağıt), bu yüzden koyu pikseli sabit bir
+    // eşikle değil, çevresindeki kağıdın parlaklığına göre buluyoruz.
+    // Eşikler: el yazılı fotoğraf, geçerli/hatalı PNG ve imzası/kaşesi silinmiş kopyalarla belirlendi.
+
+    private const double PhotoInkThreshold = 0.2;    // % - bu orandan fazla koyu piksel varsa imza var
+    private const double PhotoStampThreshold = 0.5;  // % - bu orandan fazla renkli piksel varsa kaşe var
+    private const int PaperBlockSize = 32;           // kağıt parlaklığının hesaplandığı karenin boyu (piksel)
+
+    // Bölgelerin içinde kalan basılı etiketler: imza sayılmasınlar diye maskeleniyor
+    private static readonly Regex PrintedLabel =
+        new(@"^(İmza:?|/|Kaşe|Tarih:?|Adı:?|Soyadı:?)$", RegexOptions.IgnoreCase);
+
+    public static ImageCheckResult InspectImage(string filePath, OcrResult ocr)
+    {
+        var result = new ImageCheckResult();
+
+        using SKBitmap? bitmap = SKBitmap.Decode(filePath);
+        if (bitmap == null || ocr.PageWidth <= 0 || ocr.Words.Count == 0)
+        {
+            result.Note = "Fotoğraf açılamadı veya üzerinde yazı okunamadı.";
+            return result;
+        }
+
+        // Telefonlar bazı fotoğrafları yan kaydedip "döndür" bilgisini ayrıca tutuyor.
+        // Resmin yönü OCR'ın gördüğü sayfayla uyuşmuyorsa konumlar kayar, kontrolü yapmıyoruz.
+        if ((bitmap.Height >= bitmap.Width) != (ocr.PageHeight >= ocr.PageWidth))
+        {
+            result.Note = "Fotoğrafın yönü belirlenemedi.";
+            return result;
+        }
+
+        double scale = bitmap.Width / (double)ocr.PageWidth; // OCR birimi → piksel
+
+        var words = ocr.Words
+            .Select(w => new Box(w.Text, w.Left, w.Top, w.Right, w.Bottom))
+            .ToList();
+
+        // ----- 1) Etiketleri bul -----
+        var stampLabel = words.FirstOrDefault(w => w.Text.StartsWith("Kaşe"));
+        if (stampLabel == null)
+        {
+            result.Note = "Fotoğrafta \"İmza / Kaşe\" etiketi bulunamadı.";
+            return result;
+        }
+
+        double h = stampLabel.Bottom - stampLabel.Top; // bir satırın yüksekliği, boşlukları buna göre ayarlıyoruz
+
+        var signatureLabel = words.FirstOrDefault(w => w.Text.StartsWith("İmza") && Math.Abs(w.Top - stampLabel.Top) < h);
+        var titleLabel = words.FirstOrDefault(w => w.Text.StartsWith("Görev"));
+        var approvalHeader = words.FirstOrDefault(w => w.Text.StartsWith("ÖĞRENCİNİN") && w.Top > stampLabel.Top);
+        var sentenceEnd = approvalHeader == null ? null :
+            words.FirstOrDefault(w => w.Text.StartsWith("ederim") && w.Top > approvalHeader.Top);
+        var advisorNameLabel = approvalHeader == null ? null :
+            words.FirstOrDefault(w => w.Text.StartsWith("Adı:") && w.Top > approvalHeader.Top);
+
+        if (signatureLabel == null || approvalHeader == null || sentenceEnd == null || advisorNameLabel == null)
+        {
+            result.Note = "Fotoğrafta imza/onay alanlarının etiketleri bulunamadı.";
+            return result;
+        }
+
+        // ----- 2) Kontrol edilecek bölgeler (OCR birimiyle) -----
+        var importantNote = words.FirstOrDefault(w => w.Text.StartsWith("ÖNEMLİ") && w.Top > approvalHeader.Top);
+        double bottom = importantNote != null ? importantNote.Top - h : advisorNameLabel.Bottom + 10 * h;
+        double right = words.Max(w => w.Right);
+        double top = titleLabel != null ? Math.Min(titleLabel.Top, stampLabel.Top) : stampLabel.Top;
+
+        // öğrenci kutusunun sol kenarı: basılı onay cümlesinin satır başları
+        var sentenceWords = words
+            .Where(w => w.Top >= approvalHeader.Bottom && w.Bottom <= sentenceEnd.Bottom && w.Right < advisorNameLabel.Left)
+            .ToList();
+        double studentLeft = sentenceWords.Count > 0 ? sentenceWords.Min(w => w.Left) : 0;
+
+        var employerRegion = new Box("employer",
+            signatureLabel.Left - 0.3 * h, top - 0.5 * h, right, approvalHeader.Top - 0.3 * h);
+
+        var studentRegion = new Box("student",
+            studentLeft, sentenceEnd.Bottom + 0.3 * h, advisorNameLabel.Left - 0.5 * h, bottom);
+
+        var advisorRegion = new Box("advisor",
+            advisorNameLabel.Left - 0.3 * h, advisorNameLabel.Top - 0.3 * h, right, bottom);
+
+        // ----- 3) Bölgeleri incele -----
+        var employer = AnalyzePhotoRegion(bitmap, employerRegion, words, scale);
+        var student = AnalyzePhotoRegion(bitmap, studentRegion, words, scale);
+        var advisor = AnalyzePhotoRegion(bitmap, advisorRegion, words, scale);
+
+        result.EmployerSignatureFound = employer.InkPercent > PhotoInkThreshold;
+        result.EmployerStampFound = employer.ColorPercent > PhotoStampThreshold;
+        result.StudentApprovalSigned = student.InkPercent > PhotoInkThreshold || student.ColorPercent > PhotoInkThreshold;
+        result.AdvisorApprovalSigned = advisor.InkPercent > PhotoInkThreshold || advisor.ColorPercent > PhotoInkThreshold;
+
+        // onay kutularına elle yazılanlar: OCR'ın metin sırasına değil, kelimenin konumuna göre
+        result.StudentApprovalText = HandwrittenText(words, studentRegion);
+        result.AdvisorApprovalText = HandwrittenText(words, advisorRegion);
+
+        result.Checked = true;
+        return result;
+    }
+
+    // Bölgedeki koyu (imza) ve renkli (kaşe) piksellerin yüzdesi. Gölgeye ve hafif eğik çekime dayanıklı.
+    private static (double InkPercent, double ColorPercent) AnalyzePhotoRegion(
+        SKBitmap bitmap, Box region, List<Box> words, double scale)
+    {
+        int x0 = Math.Clamp((int)(region.Left * scale), 0, bitmap.Width);
+        int x1 = Math.Clamp((int)(region.Right * scale), 0, bitmap.Width);
+        int y0 = Math.Clamp((int)(region.Top * scale), 0, bitmap.Height);
+        int y1 = Math.Clamp((int)(region.Bottom * scale), 0, bitmap.Height);
+
+        int width = x1 - x0, height = y1 - y0;
+        if (width <= 0 || height <= 0)
+            return (0, 0);
+
+        // 1) her pikselin parlaklığı ve kaşe rengi olup olmadığı
+        var gray = new double[height, width];
+        var colored = new bool[height, width];
+
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                SKColor c = bitmap.GetPixel(x0 + x, y0 + y);
+                gray[y, x] = 0.299 * c.Red + 0.587 * c.Green + 0.114 * c.Blue;
+                colored[y, x] = IsStampColor(c);
+            }
+        }
+
+        // 2) koyu piksel: bulunduğu karedeki kağıttan belirgin şekilde koyu olan (gölgeye dayanıklı)
+        var dark = new bool[height, width];
+
+        for (int by = 0; by < height; by += PaperBlockSize)
+        {
+            for (int bx = 0; bx < width; bx += PaperBlockSize)
+            {
+                int ey = Math.Min(by + PaperBlockSize, height);
+                int ex = Math.Min(bx + PaperBlockSize, width);
+
+                var values = new List<double>();
+                for (int y = by; y < ey; y++)
+                    for (int x = bx; x < ex; x++)
+                        values.Add(gray[y, x]);
+
+                values.Sort();
+                double paper = values[(int)(values.Count * 0.9)]; // karenin en parlak %10'u kağıt kabul ediliyor
+
+                for (int y = by; y < ey; y++)
+                    for (int x = bx; x < ex; x++)
+                        dark[y, x] = gray[y, x] < paper * 0.6;
+            }
+        }
+
+        // 3) basılı etiketleri ("Tarih:", "İmza:" ...) maskele
+        foreach (var word in words)
+        {
+            if (!PrintedLabel.IsMatch(word.Text) ||
+                word.Right < region.Left || word.Left > region.Right ||
+                word.Bottom < region.Top || word.Top > region.Bottom)
+                continue;
+
+            int wx0 = Math.Max((int)((word.Left - region.Left) * scale) - 3, 0);
+            int wx1 = Math.Min((int)((word.Right - region.Left) * scale) + 3, width);
+            int wy0 = Math.Max((int)((word.Top - region.Top) * scale) - 3, 0);
+            int wy1 = Math.Min((int)((word.Bottom - region.Top) * scale) + 3, height);
+
+            for (int y = wy0; y < wy1; y++)
+            {
+                for (int x = wx0; x < wx1; x++)
+                {
+                    dark[y, x] = false;
+                    colored[y, x] = false;
+                }
+            }
+        }
+
+        // 4) tablo çizgileri: uzun, kesintisiz koyu şeritler.
+        //    Fotoğraf biraz eğik olabildiği için satırın tamamına değil, şeridin uzunluğuna bakıyoruz.
+        var line = new bool[height, width];
+        int minHorizontal = (int)(width * 0.15);
+        int minVertical = (int)(height * 0.3);
+
+        for (int y = 0; y < height; y++)
+        {
+            int x = 0;
+            while (x < width)
+            {
+                if (!dark[y, x]) { x++; continue; }
+
+                int end = x;
+                while (end < width && dark[y, end]) end++;
+
+                if (end - x >= minHorizontal)
+                    for (int i = x; i < end; i++) line[y, i] = true;
+
+                x = end;
+            }
+        }
+
+        for (int x = 0; x < width; x++)
+        {
+            int y = 0;
+            while (y < height)
+            {
+                if (!dark[y, x]) { y++; continue; }
+
+                int end = y;
+                while (end < height && dark[end, x]) end++;
+
+                if (end - y >= minVertical)
+                    for (int i = y; i < end; i++) line[i, x] = true;
+
+                y = end;
+            }
+        }
+
+        line = Grow(line, 2); // fotoğrafta çizgi kenarları bulanık, çevresini de çizgi sayıyoruz
+
+        // 5) kaşe pikselleri ve kaşenin hemen çevresi (kaşenin koyu kenarları imza sayılmasın)
+        var stamp = new bool[height, width];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+                stamp[y, x] = colored[y, x] && !line[y, x];
+
+        var nearStamp = Grow(stamp, 4);
+
+        // 6) say
+        int ink = 0, color = 0;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (stamp[y, x])
+                    color++;
+                else if (dark[y, x] && !colored[y, x] && !line[y, x] && !nearStamp[y, x])
+                    ink++;
+            }
+        }
+
+        double total = width * height;
+        return (ink * 100.0 / total, color * 100.0 / total);
+    }
+
+    // İşaretli piksellerin "r" piksel çevresini de işaretler
+    private static bool[,] Grow(bool[,] mask, int r)
+    {
+        int height = mask.GetLength(0), width = mask.GetLength(1);
+        var result = new bool[height, width];
+
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (!mask[y, x]) continue;
+
+                for (int yy = Math.Max(y - r, 0); yy <= Math.Min(y + r, height - 1); yy++)
+                    for (int xx = Math.Max(x - r, 0); xx <= Math.Min(x + r, width - 1); xx++)
+                        result[yy, xx] = true;
+            }
+        }
+
+        return result;
+    }
+
+    // Bölgenin içinde kalan, basılı etiket olmayan kelimeleri birleştirir. Bir şey yoksa null.
+    private static string? HandwrittenText(List<Box> words, Box region)
+    {
+        var texts = words
+            .Where(w => !PrintedLabel.IsMatch(w.Text))
+            .Where(w =>
+            {
+                double centerX = (w.Left + w.Right) / 2, centerY = (w.Top + w.Bottom) / 2;
+                return centerX >= region.Left && centerX <= region.Right &&
+                       centerY >= region.Top && centerY <= region.Bottom;
+            })
+            .Select(w => w.Text)
+            .ToList();
+
+        return texts.Count > 0 ? string.Join(" ", texts) : null;
     }
 }

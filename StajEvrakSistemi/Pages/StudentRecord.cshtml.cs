@@ -271,6 +271,7 @@ public class StudentRecordModel : PageModel
                         UploadMessage = "Dosya yüklendi ancak metin okunamadı.";
                         AddError("Belge", "Metin okunamadı.");
                     }
+                    
                     else
                     {
                         // PDF/DOCX ile aynı adımlar: alanları çıkar, formla karşılaştır, kurallardan geçir
@@ -278,7 +279,31 @@ public class StudentRecordModel : PageModel
 
                         ComparisonResults = DocumentComparisonService.Compare(extractedFields, StudentRecord);
 
+                        // imza, kaşe ve onay kutuları: Azure'un verdiği kelime konumlarına göre
+                        ImageCheckResult images;
+                        try
+                        {
+                            images = DocumentImageInspector.InspectImage(filePath, ocr);
+                        }
+                        catch (Exception)
+                        {
+                            images = new ImageCheckResult(); // Checked = false → aşağıda "elle incelenmeli" denir
+                        }
+
+                        // Fotoğrafta OCR yan yana duran iki onay kutusunun yazılarını karıştırabiliyor.
+                        // Konuma göre bulduğumuz yazılar daha güvenilir, metinden çıkarılanların yerine onları kullanıyoruz.
+                        if (images.Checked)
+                        {
+                            extractedFields.StudentApprovalText = images.StudentApprovalText;
+                            extractedFields.AdvisorApprovalText = images.AdvisorApprovalText;
+                        }
+
                         ValidateDocumentFields(extractedFields);
+
+                        if (images.Checked)
+                            ReportImageCheck(images);
+                        else
+                            AddError("Görüntü kontrolü", "İmza ve kaşe kontrolü yapılamadı, belge elle incelenmelidir.");
 
                         UploadMessage = $"Dosya yüklendi. Fotoğraftan {ocr.Words.Count} kelime okundu ve alanlar kontrol edildi.";
                     }
@@ -447,6 +472,12 @@ public class StudentRecordModel : PageModel
         if (!images.Checked)
             return; // etiketler bulunamadı (ör. taranmış PDF): OCR eklenince kontrol edilecek
 
+        ReportImageCheck(images);
+    }
+
+    // görüntü kontrolünün sonucunu hata listesine ekler (PDF, Word ve fotoğraf için ortak)
+    private void ReportImageCheck(ImageCheckResult images)
+    {
         if (!images.EmployerSignatureFound)
             AddError("İşveren imzası", "İmza / Kaşe alanında imza bulunamadı.");
 
