@@ -16,6 +16,7 @@ builder.Services.AddScoped<PasswordService>();
 builder.Services.AddScoped<StatusService>();
 builder.Services.AddSingleton<IOcrService, AzureOcrService>(); // OCR servisi (Azure Document Intelligence)
 builder.Services.AddScoped<AdminSeeder>();
+builder.Services.AddScoped<Ek17Service>();
 
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)
 .AddCookie(options =>
