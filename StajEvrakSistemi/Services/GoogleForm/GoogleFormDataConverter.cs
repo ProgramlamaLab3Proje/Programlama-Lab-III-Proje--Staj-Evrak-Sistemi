@@ -4,44 +4,50 @@ using StajEvrakSistemi.Models;
 
 namespace StajEvrakSistemi.Services.GoogleForm;
 
-// Belgeden okunan bilgileri (ExtractedStudentFields) ve öğrencinin formda girdiği bilgileri (StudentRecord)
-// Google Form'a gönderilecek veriye (GoogleFormSubmissionData) dönüştürür
-//
-// Öğrencinin formda girdiği alanlar belgeyle karşılaştırılıp doğrulandığı ve OCR hatası içermediği için
-// önce onlar kullanılır. Sadece belgede bulunan alanlar (staj, işletme, sağlık statüsü) belgeden alınır
+// Belgeden okunan bilgiler ile Google Form verisi arasındaki dönüşümleri yapar:
+//  1- FillFromDocument: Belge yüklenirken belgedeki staj ve işletme bilgilerini başvuruya (StudentRecord) yazar
+//     Bu bilgiler veritabanına kaydedilir; Ek-17 de aynı alanları kullanır
+//  2- ToSubmissionData: Belge Tamamlandı olduğunda kayıtlı başvurudan Google Form'a gidecek veriyi oluşturur
 public static class GoogleFormDataConverter
 {
-    public static GoogleFormSubmissionData Convert(ExtractedStudentFields fields, StudentRecord record)
+    public static void FillFromDocument(StudentRecord record, ExtractedStudentFields fields)
+    {
+        record.InternshipStartDate = ParseDate(fields.StartDate);
+        record.InternshipEndDate = ParseDate(fields.EndDate);
+        record.InternshipDays = ParseInt(fields.InternshipDays);
+        record.CompanyName = fields.FirmName?.Trim() ?? "";
+        record.CompanyAddress = fields.FirmAddress?.Trim() ?? "";
+        record.IsAbroad = IsYes(fields.IsAbroad);
+        record.Term = NormalizeTerm(fields.AcademicYear);
+        record.HealthAssistanceStatusNumber = ParseInt(fields.HealthAssistanceStatus);
+    }
+
+    public static GoogleFormSubmissionData ToSubmissionData(StudentRecord record)
     {
         return new GoogleFormSubmissionData
         {
-            // öğrencinin girdiği, belgeyle karşılaştırılmış bilgiler
-            Department = FirstNonEmpty(record.Department, fields.Department),
+            Department = record.Department,
+            Term = record.Term,
             FirstName = record.Name,
             LastName = record.Surname,
-            NationalId = FirstNonEmpty(record.NationalId, fields.TcKimlikNo),
-            BirthDate = record.BirthDate != default ? record.BirthDate : ParseDate(fields.BirthDate) ?? default,
-            StudentNumber = FirstNonEmpty(record.StudentNumber, fields.StudentNumber),
-            PhoneNumber = FirstNonEmpty(record.PhoneNumber, fields.Phone),
-            Email = FirstNonEmpty(record.Email, fields.Email),
-
-            // formda sadece "T.C." / "Yabancı" seçiliyor, belgede ülkenin adı yazabileceği için önce belge
-            Nationality = FirstNonEmpty(fields.Nationality, record.Nationality),
-
-            // sadece belgede bulunan bilgiler
-            Term = NormalizeTerm(fields.AcademicYear),
-            HealthAssistanceStatus = ParseInt(fields.HealthAssistanceStatus) ?? 0,
-            InternshipStartDate = ParseDate(fields.StartDate) ?? default,
-            InternshipEndDate = ParseDate(fields.EndDate) ?? default,
-            InternshipDays = ParseInt(fields.InternshipDays) ?? 0,
+            NationalId = record.NationalId,
+            Nationality = record.Nationality,
+            BirthDate = record.BirthDate,
+            HealthAssistanceStatus = record.HealthAssistanceStatusNumber ?? 0,
+            InternshipStartDate = record.InternshipStartDate ?? default,
+            InternshipEndDate = record.InternshipEndDate ?? default,
+            InternshipDays = record.InternshipDays ?? 0,
             AbsentDays = null, // başvuru anında bilinmiyor
-            IsAbroad = IsYes(fields.IsAbroad),
-            CompanyNameAndAddress = JoinNonEmpty(" - ", fields.FirmName, fields.FirmAddress)
+            IsAbroad = record.IsAbroad,
+            CompanyNameAndAddress = JoinNonEmpty(" - ", record.CompanyName, record.CompanyAddress),
+            StudentNumber = record.StudentNumber,
+            PhoneNumber = record.PhoneNumber,
+            Email = record.Email
         };
     }
 
     // "2026-2027 GÜZ DÖNEMİ", "2026 - 2027 güz" → "2026-2027 Güz"
-    // Formdaki açılır liste seçeneğiyle birebir aynı olması için sadeleştirilir
+    // Formdaki açılır liste seçeneğiyle birebir aynı olması için sadeleştir
     private static string NormalizeTerm(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -93,11 +99,6 @@ public static class GoogleFormDataConverter
     {
         return !string.IsNullOrWhiteSpace(text)
                && text.Trim().StartsWith("E", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string FirstNonEmpty(params string?[] values)
-    {
-        return values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim() ?? "";
     }
 
     private static string JoinNonEmpty(string separator, params string?[] values)
