@@ -8,7 +8,7 @@ using StajEvrakSistemi.Services;
 
 namespace StajEvrakSistemi.Pages.Student;
 
-[Authorize(Roles = StaticRoles.ROLE_STUDENT)]
+[Authorize(Roles = StaticRoles.ROLE_ADMIN)]
 public class GoogleFormModel : PageModel
 {
     private readonly GoogleFormService _googleFormService;
