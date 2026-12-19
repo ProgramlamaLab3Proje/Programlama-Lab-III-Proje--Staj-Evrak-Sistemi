@@ -67,10 +67,12 @@ public class GoogleFormModel : PageModel
             StudentNumber = "123456789",
             PhoneNumber = "+90 555 555 55 55",
             Email = "test@example.com",
+            Nationality = "T.C.",
             Department = "Yazılım Mühendisliği"
         };
 
-        var testData = GoogleFormDataConverter.Convert(fields, record);
+        GoogleFormDataConverter.FillFromDocument(record, fields);        // belge yüklenirken yapılan
+        var testData = GoogleFormDataConverter.ToSubmissionData(record); // Tamamlandı anında yapılan
 
         SubmitResult = await _googleFormService.SubmitAsync(FormUrl, testData, cancellationToken);
         return Page();
