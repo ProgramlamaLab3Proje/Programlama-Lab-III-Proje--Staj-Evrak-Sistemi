@@ -292,9 +292,38 @@ public class StudentRecordModel : PageModel
         }
     }
 
+    // Fotoğrafı veya taranmış belgeyi önce OCR'a hazırlar (döndürme, küçültme), sonra okuyup kontrol eder.
+    // Hazırlanan geçici kopya hem OCR'da hem imza/kaşe kontrolünde kullanılır, böylece konumlar birebir tutar.
+    private async Task ProcessWithOcrAsync(string imagePath, string sourceLabel)
+    {
+        string preparedPath = Path.ChangeExtension(imagePath, null) + "_ocr.jpg";
+
+        try
+        {
+            DocumentImageInspector.PrepareImageForOcr(imagePath, preparedPath);
+        }
+        catch (Exception)
+        {
+            UploadMessage = "Dosya yüklendi ancak resim açılamadı.";
+            AddError("Belge", "Resim açılamadı, belge elle incelenmelidir.");
+            return;
+        }
+
+        try
+        {
+            await ReadAndCheckImageAsync(preparedPath, sourceLabel);
+        }
+        finally
+        {
+            // geçici kopyayı siliyoruz, asıl dosya olduğu gibi kayıtlı duruyor
+            if (System.IO.File.Exists(preparedPath))
+                System.IO.File.Delete(preparedPath);
+        }
+    }
+
     // Fotoğrafı veya taranmış belgeyi Azure OCR ile okuyup PDF/Word ile aynı kontrollerden geçirir.
     // sourceLabel: mesajda görünecek kaynak ("Fotoğraftan", "Taranmış PDF'ten")
-    private async Task ProcessWithOcrAsync(string imagePath, string sourceLabel)
+    private async Task ReadAndCheckImageAsync(string imagePath, string sourceLabel)
     {
         if (!_ocrService.IsConfigured)
         {

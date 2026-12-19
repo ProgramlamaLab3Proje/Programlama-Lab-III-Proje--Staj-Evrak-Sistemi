@@ -131,6 +131,62 @@ public static class DocumentImageInspector
         data.SaveTo(stream);
     }
 
+
+    private const int MaxOcrImageSide = 3000;                 // OCR için yeterli çözünürlük (piksel)
+    private const long MaxOcrFileBytes = 4 * 1024 * 1024 - 100_000; // Azure ücretsiz plan sınırı: 4 MB (biraz pay bıraktık)
+
+    // Fotoğrafı OCR'a hazırlar: doğru yöne çevirir, çok büyükse küçültür ve 4 MB'ı geçmeyen bir JPEG olarak kaydeder.
+    // Telefonlar fotoğrafı bazen yan kaydedip "döndür" bilgisini ayrıca tutuyor (EXIF), onu da burada uyguluyoruz.
+    public static void PrepareImageForOcr(string inputPath, string outputPath)
+    {
+        using var codec = SKCodec.Create(inputPath) ?? throw new InvalidOperationException("Resim açılamadı.");
+        using var original = SKBitmap.Decode(codec) ?? throw new InvalidOperationException("Resim açılamadı.");
+
+        // resmin düz görünmesi için kaç derece döndürülmesi gerektiği
+        int degrees = codec.EncodedOrigin switch
+        {
+            SKEncodedOrigin.RightTop => 90,
+            SKEncodedOrigin.BottomRight => 180,
+            SKEncodedOrigin.LeftBottom => 270,
+            _ => 0
+        };
+
+        bool swap = degrees == 90 || degrees == 270; // 90 ve 270 derecede en ile boy yer değiştirir
+        int orientedWidth = swap ? original.Height : original.Width;
+        int orientedHeight = swap ? original.Width : original.Height;
+
+        float factor = Math.Min(1f, MaxOcrImageSide / (float)Math.Max(orientedWidth, orientedHeight));
+        int outWidth = (int)(orientedWidth * factor);
+        int outHeight = (int)(orientedHeight * factor);
+
+        // döndürme ve küçültmeyi tek seferde yapıyoruz
+        using var output = new SKBitmap(outWidth, outHeight);
+        using (var canvas = new SKCanvas(output))
+        {
+            canvas.Clear(SKColors.White); // saydam PNG'lerde arka plan beyaz olsun
+            canvas.Translate(outWidth / 2f, outHeight / 2f);
+            canvas.RotateDegrees(degrees);
+            canvas.Scale(factor);
+
+            using var image = SKImage.FromBitmap(original);
+            canvas.DrawImage(image, -original.Width / 2f, -original.Height / 2f,
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        }
+
+        // önce yüksek kalitede dene, 4 MB'ı geçerse kaliteyi düşür
+        using var outImage = SKImage.FromBitmap(output);
+        foreach (int quality in new[] { 90, 75, 60 })
+        {
+            using SKData data = outImage.Encode(SKEncodedImageFormat.Jpeg, quality);
+            if (data.Size <= MaxOcrFileBytes || quality == 60)
+            {
+                using FileStream stream = File.Create(outputPath);
+                data.SaveTo(stream);
+                return;
+            }
+        }
+    }
+
     // Bölgedeki koyu (imza) ve renkli (kaşe) piksellerin yüzdesini hesaplar.
     // Basılı kelimeler ve tablo çizgileri hesaba katılmaz.
     private static (double InkPercent, double ColorPercent) AnalyzeRegion(
@@ -428,7 +484,10 @@ public static class DocumentImageInspector
         var advisor = AnalyzePhotoRegion(bitmap, advisorRegion, words, scale);
 
         result.EmployerSignatureFound = employer.InkPercent > PhotoInkThreshold;
-        result.EmployerStampFound = employer.ColorPercent > PhotoStampThreshold;
+        // Kaşenin içinde yazı olur (firma adı, şehir), imzada okunabilir kelime olmaz.
+        // Böylece siyah-beyaz çıktıdaki ya da siyah mürekkepli kaşeyi de renge bakmadan tanıyabiliyoruz.
+        result.EmployerStampFound = employer.ColorPercent > PhotoStampThreshold
+                                    || CountStampWords(words, employerRegion) >= 2;
         result.StudentApprovalSigned = student.InkPercent > PhotoInkThreshold || student.ColorPercent > PhotoInkThreshold;
         result.AdvisorApprovalSigned = advisor.InkPercent > PhotoInkThreshold || advisor.ColorPercent > PhotoInkThreshold;
 
@@ -617,5 +676,22 @@ public static class DocumentImageInspector
             .ToList();
 
         return texts.Count > 0 ? string.Join(" ", texts) : null;
+    }
+
+
+    // Bölgede kaşe yazısı olabilecek kelimeleri sayar: basılı etiket olmayan ve en az 3 harf içeren kelimeler.
+    // (Azure imzayı bazen "MA" gibi kısa bir kelime sanıyor, kısa olanları bu yüzden saymıyoruz.)
+    private static int CountStampWords(List<Box> words, Box region)
+    {
+        return words.Count(w =>
+        {
+            double centerX = (w.Left + w.Right) / 2, centerY = (w.Top + w.Bottom) / 2;
+            bool inside = centerX >= region.Left && centerX <= region.Right &&
+                          centerY >= region.Top && centerY <= region.Bottom;
+
+            return inside
+                && !PrintedLabel.IsMatch(w.Text)
+                && w.Text.Count(char.IsLetter) >= 3;
+        });
     }
 }
