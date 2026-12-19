@@ -37,6 +37,9 @@
                             <li class="nav-item">
                                 <a class="nav-link text-dark" asp-page="/Admin/CSV">Öğrenci Verileri</a>
                             </li>
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-page="/Student/GoogleForm">Google Form Testi</a>
+                            </li>
                         }
                         else if (User.IsInRole(StajEvrakSistemi.Utility.StaticRoles.ROLE_STUDENT))
                         {
@@ -45,9 +48,6 @@
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link text-dark" asp-page="/Student/Applications">Başvurularımı Görüntüle</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-dark" asp-page="/Student/GoogleForm">Google Form</a>
                             </li>
                         }
                     </ul>

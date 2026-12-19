@@ -7,6 +7,7 @@ using StajEvrakSistemi.Models;
 using StajEvrakSistemi.Services;
 using StajEvrakSistemi.Utility;
 using System.Security.Claims;
+using StajEvrakSistemi.Services.GoogleForm;
 
 namespace StajEvrakSistemi.Pages.Admin
 {
@@ -15,10 +16,12 @@ namespace StajEvrakSistemi.Pages.Admin
     {
         private readonly Context _context;
         private readonly StatusService _statusService;
-        public DetailsModel(Context context, StatusService statusService)
+        private readonly GoogleFormService _googleFormService;
+        public DetailsModel(Context context, StatusService statusService, GoogleFormService googleFormService)
         {
             _context = context;
             _statusService = statusService;
+            _googleFormService = googleFormService; // Tamamlandı olunca Google Form'a göndermek için
         }
         public StudentRecord? Application { get; set; }
         public async Task<IActionResult> OnGetAsync(int id)
@@ -98,7 +101,35 @@ namespace StajEvrakSistemi.Pages.Admin
             await _context.SaveChangesAsync();
 
             TempData["Success"] = "Durum güncellendi.";
+            // belge Tamamlandı olunca bilgiler Google Form'a otomatik kaydedilir
+            if (newStatus == BelgeDurumu.Tamamlandi)
+                await SendToGoogleFormAsync(record);
             return RedirectToPage(new { id });
+        }
+
+        // Tamamlanan başvurunun kayıtlı bilgilerini öğrencinin verdiği Google Form'a gönderir.
+        // Gönderim başarısız olsa da statü Tamamlandı kalır; admin'e hata mesajı gösterilir.
+        private async Task SendToGoogleFormAsync(StudentRecord record)
+        {
+            if (string.IsNullOrWhiteSpace(record.GoogleFormUrl))
+            {
+                TempData.Remove("Success");
+                TempData["Error"] = "Durum güncellendi, ancak başvuruda Google Form bağlantısı olmadığı için bilgiler forma gönderilemedi.";
+                return;
+            }
+
+            GoogleFormSubmissionData data = GoogleFormDataConverter.ToSubmissionData(record);
+            GoogleFormSubmitResult result = await _googleFormService.SubmitAsync(record.GoogleFormUrl, data);
+
+            if (result.IsSuccess)
+            {
+                TempData["Success"] = "Durum güncellendi. Bilgiler Google Form'a gönderildi.";
+            }
+            else
+            {
+                TempData.Remove("Success");
+                TempData["Error"] = "Durum güncellendi, ancak bilgiler Google Form'a gönderilemedi: " + result.ErrorMessage;
+            }
         }
 
         // sayfadaki butonların gösterilip gösterilmeyeceğini StatusService'e sorar

@@ -103,6 +103,9 @@ public class StudentRecordModel : PageModel
         // formdan sahte rapor satırı gönderilmesini engeller, raporu sadece sunucu doldurur
         StudentRecord.ValidationReports.Clear();
 
+        // formdan bu alanlara değer gönderilmesini engeller, bu alanları sadece belgeden okunan bilgiler doldurur
+        GoogleFormDataConverter.FillFromDocument(StudentRecord, new ExtractedStudentFields());
+
         // Google Form bağlantısı kontrolü 
         // belge kaydedilmeden önce yapılır; geçersizse pop-up gösterilir ve başvuru kaydedilmez
         GoogleFormCheckResult formCheck = await _googleFormService.CheckAsync(StudentRecord.GoogleFormUrl);
@@ -394,6 +397,9 @@ public class StudentRecordModel : PageModel
     // belgeden okunan alanları kurallardan geçirir, bulunan hataları AddError ile hem ekrana hem rapora ekler
     private void ValidateDocumentFields(ExtractedStudentFields fields)
     {
+        // belgedeki staj ve işletme bilgilerini başvuruya yaz (Google Form ve Ek-17 bu alanları kullanır)
+        GoogleFormDataConverter.FillFromDocument(StudentRecord, fields);
+
         // ----- 1) FORMAT KONTROLLERİ (validator'lar) -----
         // her satır: alanın adı, belgedeki değeri, kullanılacak validator
         var checks = new List<(string FieldName, string? Value, BaseValidator Validator)>
