@@ -275,7 +275,16 @@ public class StudentRecordModel : PageModel
 
             else
             {
-                UploadMessage = "Dosya yüklendi. Bu format için metin okuma henüz yapılmıyor.";
+                // .doc eski ve kapalı bir Word formatı, okuyabilen bir kütüphanemiz yok.
+                // Belgeyi kabul edip kaydediyoruz ve otomatik kontrol yapılamadığını rapora not düşüyoruz,
+                // böylece yönetici belgeyi elle inceler. Öğrencinin hatası olmadığı için "Hatalı/Eksik" saymıyoruz.
+                UploadMessage = "Dosya yüklendi. Eski Word (.doc) belgeleri otomatik okunamıyor, belgeniz yönetici tarafından elle incelenecek.";
+
+                StudentRecord.ValidationReports.Add(new ValidationReport
+                {
+                    FieldName = "Belge",
+                    Message = ".doc formatı otomatik okunamadı, belge elle incelenmelidir."
+                });
             }
 
             IsUploadSuccess = true;
