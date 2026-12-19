@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using StajEvrakSistemi.Data;
 using StajEvrakSistemi.Models;
 using StajEvrakSistemi.Utility;
+using StajEvrakSistemi.Services;
+using System.Security.Claims;
 
 namespace StajEvrakSistemi.Pages.Admin;
 
@@ -12,9 +14,11 @@ namespace StajEvrakSistemi.Pages.Admin;
 public class ApplicationsModel : PageModel
 {
     private readonly Context _context;
-    public ApplicationsModel(Context context)
+    private readonly Ek17Service _ek17Service;
+    public ApplicationsModel(Context context, Ek17Service ek17Service)
     {
         _context = context;
+        _ek17Service = ek17Service;
     }
     [BindProperty(SupportsGet = true)] // adres çubuğundaki değerlerin de propertye girmesini sağlar
     public BelgeDurumu? Status { get; set; }
@@ -54,5 +58,34 @@ public class ApplicationsModel : PageModel
         Applications = await query
             .OrderByDescending(record => record.CreatedAt)
             .ToListAsync();
+    }
+    // ek-17 indir butonuna basıldığında çalışır, tamamlanan başvurulardan ek17 oluşturup indirir
+    public async Task<IActionResult> OnGetEk17Async()
+    {
+        // sadece tamamlanan başvurular ek17ye girer, liste soyada göre sıralanır
+        List<StudentRecord> completed = await _context.StudentRecords
+            .Where(record => record.Status == BelgeDurumu.Tamamlandi)
+            .OrderBy(record => record.Surname)
+            .ThenBy(record => record.Name)
+            .ToListAsync();
+
+        // tamamlanan başvuru yoksa uyarı
+        if (completed.Count == 0)
+        {
+            TempData["Error"] = "Ek-17 oluşturulamıyor, tamamlanmış başvuru bulunduğundan emin olunuz.";
+            return RedirectToPage(new { Status = BelgeDurumu.Tamamlandi });
+        }
+
+        // düzenleyen adı soyadı kısmına giriş yapan adminin adı yazılır
+        int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int adminId);
+        var admin = await _context.Admins.FirstOrDefaultAsync(a => a.Id == adminId);
+        string preparedBy = admin != null ? $"{admin.Name} {admin.Surname}" : "";
+
+        byte[] file = _ek17Service.Generate(completed, preparedBy);
+
+        // dosyayı tarayıcıya indirilecek excel dosyası olarak gönderir
+        return File(file,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"Ek-17_{DateTime.Today:yyyy-MM-dd}.xlsx");
     }
 }
