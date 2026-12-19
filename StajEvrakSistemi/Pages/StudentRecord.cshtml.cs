@@ -143,6 +143,8 @@ public class StudentRecordModel : PageModel
         await ValidateAndSaveEk16Async();
         if (!IsUploadSuccess)
             return Page();
+        // öğrenci bilgileri test veri setiyle (CSV) karşılaştırılır, uyuşmazlıklar rapora eklenir (madde 4.3)
+        await CompareWithCsvAsync();
 
         // sunucuya kaydetme işlemleri
         StudentRecord.Id = 0;
@@ -663,7 +665,37 @@ public class StudentRecordModel : PageModel
         if (images.AdvisorApprovalSigned)
             AddError("Staj danışmanı onayı", "Bu kısım boş bırakılmalıdır (imza tespit edildi).");
     }
+    // başvurudaki öğrenci bilgilerini csv ile karşılaştırır.
+    // belge yüklemede formla zaten karşılaştırıldığı için form - CSV karşılaştırması aynı zamanda belge - CSV karşılaştırmasıdır
+    private async Task CompareWithCsvAsync()
+    {
+        var csv = await _context.CSVRecords
+            .FirstOrDefaultAsync(c => c.StudentNumber == StudentRecord.StudentNumber);
 
+        // öğrenci veri setinde yoksa karşılaştırma yapılmaz
+        if (csv == null)
+            return;
+
+        var checks = new List<(string FieldName, string Form, string Csv)>
+        {
+            ("Ad", StudentRecord.Name, csv.Name),
+            ("Soyad", StudentRecord.Surname, csv.Surname),
+            ("T.C. Kimlik No", StudentRecord.NationalId, csv.NationalId),
+            ("Doğum tarihi", StudentRecord.BirthDate.ToString("dd.MM.yyyy"), csv.BirthDate.ToString("dd.MM.yyyy")),
+            ("Bölüm", StudentRecord.Department, csv.Department),
+            ("E-posta", StudentRecord.Email, csv.Email),
+            ("Telefon", StudentRecord.PhoneNumber, csv.PhoneNumber)
+        };
+
+        foreach (var check in checks)
+        {
+            string form = (check.Form ?? "").Trim().ToLower();
+            string data = (check.Csv ?? "").Trim().ToLower();
+
+            if (form != data)
+                AddError(check.FieldName, $"Öğrenci veri setindeki bilgiyle ({check.Csv}) uyuşmuyor.");
+        }
+    }
     // hatayı hem ekranda gösterilen listeye hem de veritabanına kaydedilecek rapora ekler
     private void AddError(string fieldName, string message)
     {
