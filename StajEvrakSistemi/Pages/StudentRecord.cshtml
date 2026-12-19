@@ -391,6 +391,37 @@
 
     <script src="~/Pages/StudentRecord.cshtml.js" asp-append-version="true"></script>
 
+
+    @* Başvuru kaydedilirken butonları kilitler ve "Belge inceleniyor..." gösterir.
+       OCR'lı belgelerde işlem birkaç saniye sürüyor; kullanıcı takıldı sanıp tekrar basmasın. *@
+    <script>
+        document.getElementById("internship_form").addEventListener("submit", function (e) {
+            var saveButton = document.getElementById("btn_save");
+            if (e.submitter !== saveButton) return; // sadece "Başvuruyu Kaydet"e basıldıysa
+
+            // Butonları biraz sonra kilitliyoruz:
+            // 1) Form doğrulaması gönderimi durdurduysa (boş alan vb.) buton kilitli kalmasın.
+            // 2) Hemen kilitlersek butonun "Save" bilgisi sunucuya gitmez.
+            setTimeout(function () {
+                if (e.defaultPrevented) return;
+
+                saveButton.disabled = true;
+                document.getElementById("btn_calculate").disabled = true;
+                saveButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Belge inceleniyor...';
+            }, 0);
+        });
+
+        // Tarayıcının "geri" tuşuyla sayfaya dönülürse butonlar kilitli kalmasın
+        window.addEventListener("pageshow", function (e) {
+            if (!e.persisted) return;
+
+            var saveButton = document.getElementById("btn_save");
+            saveButton.disabled = false;
+            saveButton.textContent = "Başvuruyu Kaydet";
+            document.getElementById("btn_calculate").disabled = false;
+        });
+    </script>
+
     @* Google Form bağlantısı geçersizse pop-up'ı açar *@
     @if (!string.IsNullOrEmpty(Model.GoogleFormError))
     {
