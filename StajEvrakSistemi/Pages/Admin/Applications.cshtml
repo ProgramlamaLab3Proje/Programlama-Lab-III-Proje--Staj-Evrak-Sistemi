@@ -7,6 +7,11 @@
 
 <div class="container mt-4">
     <h2 class="mb-4">Başvuruları Görüntüle</h2>
+    @* ek17 oluşturulamazsa gösterilen uyarı *@
+    @if (TempData["Error"] is string err)
+    {
+        <div class="alert alert-warning">@err</div>
+    }
     @{
         // hangi sekmede olduğunu kontrol eder Tamamlandı seçilmişsese ikinci sekme aktif olur
         bool tamamlandiSekmesi = Model.Status == BelgeDurumu.Tamamlandi;
@@ -58,6 +63,14 @@
                asp-route-Status="@(tamamlandiSekmesi ? "Tamamlandi" : null)">Temizle</a>
         </div>
     </form>
+    @* sadece tamamlananlar sekmesinde görünür *@
+    @if (tamamlandiSekmesi)
+    {
+        <div class="mb-3">
+            <a asp-page-handler="Ek17" class="btn btn-success">Ek-17 indir (Excel)</a>
+            <span class="text-muted small ms-2">Tüm tamamlanan başvurular tek listede indirilir.</span>
+        </div>
+    }
 
     @if (Model.Applications.Count == 0)
     {
