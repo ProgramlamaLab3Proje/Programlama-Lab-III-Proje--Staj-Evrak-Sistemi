@@ -163,8 +163,10 @@
                     {
                         <span class="text-muted">Öğrencinin düzeltilmiş belge yüklemesi bekleniyor.</span>
                     }
+                    @* bilgileri düzenleme sayfasına gider (tamamlanmış başvurular dahil) *@
+                    <a asp-page="/Admin/Edit" asp-route-id="@a.Id" class="btn btn-outline-primary ms-auto">Bilgileri Düzenle</a>
                     @* silme her durumda yapılabilir, geri alınamadığı için onay istenir *@
-                    <form method="post" asp-page-handler="Delete" asp-route-id="@a.Id" class="ms-auto"
+                    <form method="post" asp-page-handler="Delete" asp-route-id="@a.Id"
                           onsubmit="return confirm('Bu başvuru ve yüklenen belgesi kalıcı olarak silinecek. Emin misiniz?');">
                         <button type="submit" class="btn btn-outline-danger">Başvuruyu Sil</button>
                     </form>
