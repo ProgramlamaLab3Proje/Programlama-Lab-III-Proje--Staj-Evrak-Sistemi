@@ -24,6 +24,7 @@ namespace StajEvrakSistemi.Pages.Admin
             _googleFormService = googleFormService; // Tamamlandı olunca Google Form'a göndermek için
         }
         public StudentRecord? Application { get; set; }
+        public CSVRecord? CsvRecord { get; set; }
         public async Task<IActionResult> OnGetAsync(int id)
         {
             // başvuruyu, öğrencisini ve hata raporlarını getir
@@ -37,6 +38,10 @@ namespace StajEvrakSistemi.Pages.Admin
             {
                 return NotFound();
             }
+
+            // test veri setinde aynı öğrenci numarasına sahip kaydı bulur
+            CsvRecord = await _context.CSVRecords
+                .FirstOrDefaultAsync(c => c.StudentNumber == Application.StudentNumber);
 
             // bulunduysa sayfayı gösterir
             return Page();
@@ -136,6 +141,13 @@ namespace StajEvrakSistemi.Pages.Admin
         public bool CanMoveTo(BelgeDurumu newStatus)
         {
             return _statusService.CanTransition(Application!.Status, newStatus);
+        }
+        // iki değeri büyük/küçük harf ve baştaki/sondaki boşluk farkını önemsemeden karşılaştırır
+        public bool IsSame(string? first, string? second)
+        {
+            string a = (first ?? "").Trim().ToLower();
+            string b = (second ?? "").Trim().ToLower();
+            return a == b;
         }
     }
 }

@@ -167,4 +167,59 @@
             </div>
         </div>
     </div>
+    @* başvuru ve test veri seti csv karşılaştırması *@
+    <div class="card mt-4 mb-5">
+        <div class="card-header fw-bold">Kayıtlı Öğrenci Veri Karşılaştırması</div>
+        <div class="card-body p-0">
+            @if (Model.CsvRecord == null)
+            {
+                <div class="p-3 text-warning">Bu öğrenci numarası (@a.StudentNumber) kayıtlı öğrenci verilerinde bulunamadı.</div>
+            }
+            else
+            {
+                var csv = Model.CsvRecord;
+
+                // her satır; alan adı, başvurudaki değer, veri setindeki değeri kapsar
+                var rows = new List<(string Field, string Form, string Csv)>
+                {
+                    ("Ad", a.Name, csv.Name),
+                    ("Soyad", a.Surname, csv.Surname),
+                    ("T.C. / Kimlik No", a.NationalId, csv.NationalId),
+                    ("Uyruk", a.Nationality, csv.Nationality),
+                    ("Doğum Tarihi", a.BirthDate.ToString("dd.MM.yyyy"), csv.BirthDate.ToString("dd.MM.yyyy")),
+                    ("Bölüm", a.Department, csv.Department),
+                    ("Adres", a.Address, csv.Address),
+                    ("E-posta", a.Email, csv.Email),
+                    ("Telefon", a.PhoneNumber, csv.PhoneNumber),
+                    ("Önceki Staj Günü", a.PreviousInternshipDays.ToString(), csv.PreviousInternshipDays.ToString()),
+                    ("Sağlık Yardım Statüsü", a.HealthAssistanceStatusNumber?.ToString() ?? "", csv.HealthAssistanceStatus)
+                };
+
+                <table class="table mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3" style="width: 22%">Alan</th>
+                            <th>Başvuruda</th>
+                            <th>Kayıtlı verilerde</th>
+                            <th class="pe-3 text-center" style="width: 8%"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            bool same = Model.IsSame(row.Form, row.Csv);
+
+                            @* uyuşmayan satır kırmızı gösterilir *@
+                            <tr class="@(same ? "" : "table-danger")">
+                                <td class="ps-3 fw-semibold">@row.Field</td>
+                                <td>@row.Form</td>
+                                <td>@row.Csv</td>
+                                <td class="pe-3 text-center">@(same ? "✓" : "✗")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
 </div>
