@@ -75,9 +75,14 @@
                         <label class="form-label fw-bold">Sağlık Yardımı Statüsü (SGK)</label>
                         <select class="form-select student-required" asp-for="StudentRecord.HealthAssistanceStatus">
                             <option value="" selected disabled>Lütfen seçiniz...</option>
-                            <option value="Ailesinden Sağlık Yardımı Alıyor">Ailem üzerinden sağlık yardımı (SGK) alıyorum</option>
-                            <option value="Sağlık Yardımı Almıyor">Sağlık yardımı (SGK) almıyorum</option>
+                            <option value="1">1 - Genel Sağlık Sigortası kapsamındayım</option>
+                            <option value="2">2 - Anne-Baba üzerinden sağlık yardımı almaktayım</option>
+                            <option value="3">3 - Sosyal Sigortalar Kurumu'na tabi olarak çalıştığımdan kendi sağlık yardımım var</option>
+                            <option value="4">4 - Bağ-Kur'a tabi olarak çalıştığımdan kendi sağlık yardımım var</option>
+                            <option value="5">5 - Emekli Sandığı'na tabi olarak çalıştığımdan kendi sağlık yardımım var</option>
+                            <option value="6">6 - Herhangi bir sosyal güvencem olmadığından sağlık yardımı alamıyorum</option>
                         </select>
+                        <small class="text-muted d-block mt-1">Ek-16'da işaretlediğiniz seçenekle aynı olmalıdır.</small>
                     </div>
 
                     <!-- İkametgah adresi -->

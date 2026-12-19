@@ -498,6 +498,54 @@ public class StudentRecordModel : PageModel
                 && startDate.Value.Year != firstYear && startDate.Value.Year != secondYear)
                 AddError("Öğretim yılı", $"Staj başlangıç tarihi ({startDate:dd.MM.yyyy}) bu öğretim yılı ile uyumlu değil.");
         }
+
+        // ----- 7) SAĞLIK YARDIM STATÜSÜ: belgede işaretlenen ile formda seçilen aynı mı? -----
+        if (fields.HealthAssistanceStatus == null)
+            AddError("Sağlık yardım statüsü", "Belgede sağlık yardım statüsü işaretlenmemiş.");
+        else if (fields.HealthAssistanceStatus != StudentRecord.HealthAssistanceStatus)
+            AddError("Sağlık yardım statüsü",
+                $"Belgede {fields.HealthAssistanceStatus} numaralı seçenek işaretli, formda {StudentRecord.HealthAssistanceStatus} seçildi.");
+
+        // ----- 8) STAJ TARİHLERİ VE GÜN SAYISI (isterler 6.3) -----
+        CheckInternshipDays(fields);
+    }
+
+    // Öğrencinin seçtiği tarih ve günlerle hesaplanan staj gününü,
+    // belgedeki staj tarihleri ve gün sayısıyla karşılaştırır
+    private void CheckInternshipDays(ExtractedStudentFields fields)
+    {
+        // belgedeki tarihler öğrencinin girdiği tarihlerle aynı mı?
+        DateTime? documentStart = ParseDocumentDate(fields.StartDate);
+        DateTime? documentEnd = ParseDocumentDate(fields.EndDate);
+
+        if (documentStart != null && StartDate != null && documentStart.Value.Date != StartDate.Value.Date)
+            AddError("Staj başlangıç tarihi",
+                $"Belgedeki tarih ({documentStart:dd.MM.yyyy}) girilen tarihle ({StartDate:dd.MM.yyyy}) uyuşmuyor.");
+
+        if (documentEnd != null && EndDate != null && documentEnd.Value.Date != EndDate.Value.Date)
+            AddError("Staj bitiş tarihi",
+                $"Belgedeki tarih ({documentEnd:dd.MM.yyyy}) girilen tarihle ({EndDate:dd.MM.yyyy}) uyuşmuyor.");
+
+        // gün hesabı için tarihler ve günler seçilmiş olmalı
+        if (StartDate == null || EndDate == null || SubmissionDate == null || SelectedDays.Count == 0)
+            return;
+
+        var selectedDays = SelectedDays.Select(d => Enum.Parse<DayOfWeek>(d)).ToList();
+        CalendarCalculationResult result = _calendarService.Calculate(
+            StartDate.Value, EndDate.Value, selectedDays, SubmissionDate.Value);
+
+        // takvim motorunun bulduğu hatalar (30 gün kuralı vb.) da rapora eklenir
+        foreach (string message in result.ErrorMessages)
+            AddError("Staj takvimi", message);
+
+        // belgedeki gün sayısı hesaplananla aynı mı?
+        var documentDays = Regex.Match(fields.InternshipDays ?? "", @"\d+");
+
+        if (!documentDays.Success)
+            AddError("Staj gün sayısı", "Belgede staj gün sayısı bulunamadı.");
+        else if (int.Parse(documentDays.Value) != result.CalculatedWorkDays)
+            AddError("Staj gün sayısı",
+                $"Belgede {documentDays.Value} gün yazıyor, seçilen tarih ve günlere göre hesaplanan staj günü {result.CalculatedWorkDays}.");
     }
 
     // belgedeki tarihi okur. OCR bazen araya boşluk koyuyor ("06.07. 2026"), önce boşlukları siliyoruz.
