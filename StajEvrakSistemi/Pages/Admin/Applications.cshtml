@@ -7,6 +7,11 @@
 
 <div class="container mt-4">
     <h2 class="mb-4">Başvuruları Görüntüle</h2>
+    @* başvuru silindikten sonra gösterilen mesaj *@
+    @if (TempData["Success"] is string ok)
+    {
+        <div class="alert alert-success">@ok</div>
+    }
     @* ek17 oluşturulamazsa gösterilen uyarı *@
     @if (TempData["Error"] is string err)
     {

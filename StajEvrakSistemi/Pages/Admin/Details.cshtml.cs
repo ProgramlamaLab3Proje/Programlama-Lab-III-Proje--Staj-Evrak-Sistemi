@@ -149,5 +149,33 @@ namespace StajEvrakSistemi.Pages.Admin
             string b = (second ?? "").Trim().ToLower();
             return a == b;
         }
+        // admin başvuruyu silerse hata raporu satırları da veritabanında otomatik silinir
+        public async Task<IActionResult> OnPostDeleteAsync(int id)
+        {
+            var record = await _context.StudentRecords.FirstOrDefaultAsync(r => r.Id == id);
+
+            if (record == null)
+                return NotFound();
+
+            // yüklenen belge dosyasını da diskten sil
+            if (!string.IsNullOrEmpty(record.DocumentPath))
+            {
+                string filePath = Path.Combine(
+                    Directory.GetCurrentDirectory(),
+                    "UploadedDocuments",
+                    Path.GetFileName(record.DocumentPath));
+
+                if (System.IO.File.Exists(filePath))
+                    System.IO.File.Delete(filePath);
+            }
+
+            _context.StudentRecords.Remove(record);
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] = $"{record.Name} {record.Surname} adlı öğrencinin başvuru kaydı silindi.";
+
+            // silinen başvurunun detay sayfasından listeye döner
+            return RedirectToPage("/Admin/Applications");
+        }
     }
 }
