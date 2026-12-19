@@ -17,5 +17,6 @@
         public bool IsAbroad { get; set; }
         public string Term { get; set; } = "";
         public int? HealthAssistanceStatusNumber { get; set; }
+        public string? EngineerDepartment { get; set; }
     }
 }

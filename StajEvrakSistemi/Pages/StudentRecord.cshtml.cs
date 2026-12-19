@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -64,6 +65,9 @@ public class StudentRecordModel : PageModel
     // belgede bulunan hataları tutar (kural ihlalleri + form ile uyuşmazlıklar)
     public List<string> DocumentErrors { get; set; } = new();
     public string? GoogleFormError { get; set; }  // google form bağlantısı geçersizse pop-up'ta gösterilecek mesaj
+    public bool AskEngineerDepartment { get; set; }  // belgede mühendis sayısı 1-4 ise mühendisin bölümü sorulur
+    public int EngineerCountInDocument { get; set; }
+    public int? SavedRecordId { get; set; }
     public void OnGet()
     {
     }
@@ -105,6 +109,9 @@ public class StudentRecordModel : PageModel
 
         // formdan bu alanlara değer gönderilmesini engeller, bu alanları sadece belgeden okunan bilgiler doldurur
         GoogleFormDataConverter.FillFromDocument(StudentRecord, new ExtractedStudentFields());
+
+        // bu alanı sadece pop-up'tan gelen cevap doldurur
+        StudentRecord.EngineerDepartment = null;
 
         // Google Form bağlantısı kontrolü 
         // belge kaydedilmeden önce yapılır; geçersizse pop-up gösterilir ve başvuru kaydedilmez
@@ -154,6 +161,9 @@ public class StudentRecordModel : PageModel
         _context.StudentRecords.Add(StudentRecord);
         await _context.SaveChangesAsync();
 
+        // pop-up'tan gelen cevabın hangi başvuruya yazılacağını bilmek için
+        SavedRecordId = StudentRecord.Id;
+
         if (DocumentErrors.Count > 0)
             UploadMessage += " Belgede hatalar bulundu. Başvurunuz 'Hatalı/Eksik' olarak kaydedildi, lütfen düzeltip yeniden yükleyiniz.";
         else
@@ -161,6 +171,37 @@ public class StudentRecordModel : PageModel
 
         return Page();
     }
+
+        // pop-up'tan gelen "mühendisin mezun olduğu bölüm" cevabını ilgili başvuruya kaydeder
+    public async Task<IActionResult> OnPostEngineerDepartmentAsync(int recordId, string? engineerDepartment)
+    {
+        int studentId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+        // öğrenci sadece kendi başvurusunu güncelleyebilir
+        var record = await _context.StudentRecords
+            .FirstOrDefaultAsync(r => r.Id == recordId && r.StudentId == studentId);
+
+        if (record == null)
+            return NotFound();
+
+        if (string.IsNullOrWhiteSpace(engineerDepartment))
+        {
+            // boş bırakıldıysa pop-up'ı tekrar göster
+            AskEngineerDepartment = true;
+            SavedRecordId = recordId;
+            UploadMessage = "Lütfen mühendisin mezun olduğu bölümü yazınız.";
+            IsUploadSuccess = false;
+            return Page();
+        }
+
+        record.EngineerDepartment = engineerDepartment.Trim();
+        await _context.SaveChangesAsync();
+
+        UploadMessage = "Mühendisin mezun olduğu bölüm başvurunuza eklendi.";
+        IsUploadSuccess = true;
+        return Page();
+    }
+
     private async Task ValidateAndSaveEk16Async()
     {
         if (UploadedFile == null || UploadedFile.Length == 0)
@@ -461,13 +502,20 @@ public class StudentRecordModel : PageModel
 
 
         // ----- 5) MÜHENDİS SAYISI -----
-        // kural: en az 1 olmalı (5'in altındaysa çıkacak uyarı kutusu arayüzde ayrıca yapılacak)
+        // kural: en az 1 olmalı (5'in altındaysa pop-up ile sorulur)
         var engineerMatch = Regex.Match(fields.EngineerCount ?? "", @"\d+");
 
         if (!engineerMatch.Success)
             AddError("Mühendis sayısı", "Belgede mühendis sayısı bulunamadı.");
         else if (int.Parse(engineerMatch.Value) < 1)
             AddError("Mühendis sayısı", "Mühendis sayısı en az 1 olmalıdır.");
+
+        // 1-4 mühendis varsa mühendisin bölümü öğrenciye sorulur
+        if (engineerMatch.Success && int.Parse(engineerMatch.Value) is >= 1 and < 5)
+        {
+            AskEngineerDepartment = true;
+            EngineerCountInDocument = int.Parse(engineerMatch.Value);
+        }
 
         // ----- 6) ÖĞRETİM YILI -----
         // kural: "2025-2026 Bahar" gibi ardışık iki yıl + yarıyıl; staj tarihi de bu yıllardan birinde olmalı
@@ -498,6 +546,54 @@ public class StudentRecordModel : PageModel
                 && startDate.Value.Year != firstYear && startDate.Value.Year != secondYear)
                 AddError("Öğretim yılı", $"Staj başlangıç tarihi ({startDate:dd.MM.yyyy}) bu öğretim yılı ile uyumlu değil.");
         }
+
+        // ----- 7) SAĞLIK YARDIM STATÜSÜ: belgede işaretlenen ile formda seçilen aynı mı? -----
+        if (fields.HealthAssistanceStatus == null)
+            AddError("Sağlık yardım statüsü", "Belgede sağlık yardım statüsü işaretlenmemiş.");
+        else if (fields.HealthAssistanceStatus != StudentRecord.HealthAssistanceStatus)
+            AddError("Sağlık yardım statüsü",
+                $"Belgede {fields.HealthAssistanceStatus} numaralı seçenek işaretli, formda {StudentRecord.HealthAssistanceStatus} seçildi.");
+
+        // ----- 8) STAJ TARİHLERİ VE GÜN SAYISI (isterler 6.3) -----
+        CheckInternshipDays(fields);
+    }
+
+    // Öğrencinin seçtiği tarih ve günlerle hesaplanan staj gününü,
+    // belgedeki staj tarihleri ve gün sayısıyla karşılaştırır
+    private void CheckInternshipDays(ExtractedStudentFields fields)
+    {
+        // belgedeki tarihler öğrencinin girdiği tarihlerle aynı mı?
+        DateTime? documentStart = ParseDocumentDate(fields.StartDate);
+        DateTime? documentEnd = ParseDocumentDate(fields.EndDate);
+
+        if (documentStart != null && StartDate != null && documentStart.Value.Date != StartDate.Value.Date)
+            AddError("Staj başlangıç tarihi",
+                $"Belgedeki tarih ({documentStart:dd.MM.yyyy}) girilen tarihle ({StartDate:dd.MM.yyyy}) uyuşmuyor.");
+
+        if (documentEnd != null && EndDate != null && documentEnd.Value.Date != EndDate.Value.Date)
+            AddError("Staj bitiş tarihi",
+                $"Belgedeki tarih ({documentEnd:dd.MM.yyyy}) girilen tarihle ({EndDate:dd.MM.yyyy}) uyuşmuyor.");
+
+        // gün hesabı için tarihler ve günler seçilmiş olmalı
+        if (StartDate == null || EndDate == null || SubmissionDate == null || SelectedDays.Count == 0)
+            return;
+
+        var selectedDays = SelectedDays.Select(d => Enum.Parse<DayOfWeek>(d)).ToList();
+        CalendarCalculationResult result = _calendarService.Calculate(
+            StartDate.Value, EndDate.Value, selectedDays, SubmissionDate.Value);
+
+        // takvim motorunun bulduğu hatalar (30 gün kuralı vb.) da rapora eklenir
+        foreach (string message in result.ErrorMessages)
+            AddError("Staj takvimi", message);
+
+        // belgedeki gün sayısı hesaplananla aynı mı?
+        var documentDays = Regex.Match(fields.InternshipDays ?? "", @"\d+");
+
+        if (!documentDays.Success)
+            AddError("Staj gün sayısı", "Belgede staj gün sayısı bulunamadı.");
+        else if (int.Parse(documentDays.Value) != result.CalculatedWorkDays)
+            AddError("Staj gün sayısı",
+                $"Belgede {documentDays.Value} gün yazıyor, seçilen tarih ve günlere göre hesaplanan staj günü {result.CalculatedWorkDays}.");
     }
 
     // belgedeki tarihi okur. OCR bazen araya boşluk koyuyor ("06.07. 2026"), önce boşlukları siliyoruz.

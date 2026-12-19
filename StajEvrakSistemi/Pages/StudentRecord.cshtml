@@ -75,9 +75,14 @@
                         <label class="form-label fw-bold">Sağlık Yardımı Statüsü (SGK)</label>
                         <select class="form-select student-required" asp-for="StudentRecord.HealthAssistanceStatus">
                             <option value="" selected disabled>Lütfen seçiniz...</option>
-                            <option value="Ailesinden Sağlık Yardımı Alıyor">Ailem üzerinden sağlık yardımı (SGK) alıyorum</option>
-                            <option value="Sağlık Yardımı Almıyor">Sağlık yardımı (SGK) almıyorum</option>
+                            <option value="1">1 - Genel Sağlık Sigortası kapsamındayım</option>
+                            <option value="2">2 - Anne-Baba üzerinden sağlık yardımı almaktayım</option>
+                            <option value="3">3 - Sosyal Sigortalar Kurumu'na tabi olarak çalıştığımdan kendi sağlık yardımım var</option>
+                            <option value="4">4 - Bağ-Kur'a tabi olarak çalıştığımdan kendi sağlık yardımım var</option>
+                            <option value="5">5 - Emekli Sandığı'na tabi olarak çalıştığımdan kendi sağlık yardımım var</option>
+                            <option value="6">6 - Herhangi bir sosyal güvencem olmadığından sağlık yardımı alamıyorum</option>
                         </select>
+                        <small class="text-muted d-block mt-1">Ek-16'da işaretlediğiniz seçenekle aynı olmalıdır.</small>
                     </div>
 
                     <!-- İkametgah adresi -->
@@ -382,6 +387,36 @@
     </div>
 }
 
+@* İşyerinde 5'ten az mühendis varsa mühendisin bölümünü soran uyarı kutucuğu *@
+@if (Model.AskEngineerDepartment && Model.SavedRecordId != null)
+{
+    <div class="modal fade" id="engineerDepartmentModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false"
+         aria-labelledby="engineerDepartmentTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="post" asp-page-handler="EngineerDepartment">
+                    <input type="hidden" name="recordId" value="@Model.SavedRecordId" />
+
+                    <div class="modal-header bg-warning">
+                        <h5 class="modal-title" id="engineerDepartmentTitle">Mühendis Bilgisi Gerekli</h5>
+                    </div>
+                    <div class="modal-body">
+                        <p>
+                            Staj yapacağınız işyerinde <strong>@Model.EngineerCountInDocument</strong> mühendis bulunuyor (5'ten az).
+                            Lütfen işyerindeki mühendisin mezun olduğu bölümü yazınız.
+                        </p>
+                        <input type="text" name="engineerDepartment" class="form-control" maxlength="100" required
+                               placeholder="Örn: Bilgisayar Mühendisliği" />
+                        <small class="text-muted d-block mt-1">Bilmiyorsanız işyerindeki yetkiliye sorabilirsiniz.</small>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="submit" class="btn btn-primary">Kaydet</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
 
 @section Scripts {
     <!-- Flatpickr Kütüphanesi -->
@@ -428,6 +463,16 @@
         <script>
             document.addEventListener("DOMContentLoaded", function() {
                 new bootstrap.Modal(document.getElementById("googleFormErrorModal")).show();
+            });
+        </script>
+    }
+
+    @* mühendis sayısı 5'ten azsa pop-up'ı açar *@
+    @if (Model.AskEngineerDepartment && Model.SavedRecordId != null)
+    {
+        <script>
+            document.addEventListener("DOMContentLoaded", function () {
+                new bootstrap.Modal(document.getElementById("engineerDepartmentModal")).show();
             });
         </script>
     }

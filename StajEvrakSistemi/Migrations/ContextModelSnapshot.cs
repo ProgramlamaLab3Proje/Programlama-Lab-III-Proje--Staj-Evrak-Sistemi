@@ -219,6 +219,9 @@ namespace StajEvrakSistemi.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("EngineerDepartment")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("FaxNumber")
                         .HasColumnType("TEXT");
 
