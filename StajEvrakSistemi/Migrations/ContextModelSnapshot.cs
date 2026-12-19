@@ -229,6 +229,9 @@ namespace StajEvrakSistemi.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("HealthAssistanceStatusNumber")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("InternshipDays")
                         .HasColumnType("INTEGER");
 
@@ -272,6 +275,10 @@ namespace StajEvrakSistemi.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Surname")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Term")
                         .IsRequired()
                         .HasColumnType("TEXT");
 

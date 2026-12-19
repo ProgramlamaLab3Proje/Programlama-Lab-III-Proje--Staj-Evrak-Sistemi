@@ -15,5 +15,7 @@
         public string CompanyName { get; set; } = "";
         public string CompanyAddress { get; set; } = "";
         public bool IsAbroad { get; set; }
+        public string Term { get; set; } = "";
+        public int? HealthAssistanceStatusNumber { get; set; }
     }
 }
