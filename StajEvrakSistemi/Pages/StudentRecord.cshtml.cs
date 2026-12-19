@@ -197,9 +197,8 @@ public class StudentRecordModel : PageModel
         record.EngineerDepartment = engineerDepartment.Trim();
         await _context.SaveChangesAsync();
 
-        UploadMessage = "Mühendisin mezun olduğu bölüm başvurunuza eklendi.";
-        IsUploadSuccess = true;
-        return Page();
+        TempData["Success"] = "Başvurunuz kaydedildi. Mühendisin mezun olduğu bölüm başvurunuza eklendi.";
+        return RedirectToPage("/Student/Applications");
     }
 
     private async Task ValidateAndSaveEk16Async()

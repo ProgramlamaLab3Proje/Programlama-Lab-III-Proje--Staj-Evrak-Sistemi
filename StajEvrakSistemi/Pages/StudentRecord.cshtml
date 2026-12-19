@@ -45,7 +45,8 @@
                     <div class="col-md-6">
                         <label class="form-label fw-bold">Doğum Tarihi</label>
                         <input type="text" id="birth_date" class="form-control student-required" name="StudentRecord.BirthDate"
-                               value="" placeholder="gg.aa.yyyy" maxlength="10" autocomplete="off" />
+                               value="@(Model.StudentRecord.BirthDate == default ? "" : Model.StudentRecord.BirthDate.ToString("dd.MM.yyyy"))" 
+                               placeholder="gg.aa.yyyy" maxlength="10" autocomplete="off" />
                     </div>
 
                     <!-- Bölüm ve Staj Gün Sayısı -->
