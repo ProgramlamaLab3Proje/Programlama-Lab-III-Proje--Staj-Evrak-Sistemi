@@ -6,7 +6,6 @@ using StajEvrakSistemi.Data;
 using StajEvrakSistemi.Models;
 using StajEvrakSistemi.Utility;
 using StajEvrakSistemi.Services;
-using System.Security.Claims;
 
 namespace StajEvrakSistemi.Pages.Admin;
 
@@ -62,11 +61,9 @@ public class ApplicationsModel : PageModel
     // ek-17 indir butonuna basıldığında çalışır, tamamlanan başvurulardan ek17 oluşturup indirir
     public async Task<IActionResult> OnGetEk17Async()
     {
-        // sadece tamamlanan başvurular ek17ye girer, liste soyada göre sıralanır
+        // sadece tamamlanan başvurular ek17ye girer
         List<StudentRecord> completed = await _context.StudentRecords
             .Where(record => record.Status == BelgeDurumu.Tamamlandi)
-            .OrderBy(record => record.Surname)
-            .ThenBy(record => record.Name)
             .ToListAsync();
 
         // tamamlanan başvuru yoksa uyarı
@@ -77,15 +74,17 @@ public class ApplicationsModel : PageModel
         }
 
         // düzenleyen adı soyadı kısmına giriş yapan adminin adı yazılır
-        int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int adminId);
-        var admin = await _context.Admins.FirstOrDefaultAsync(a => a.Id == adminId);
-        string preparedBy = admin != null ? $"{admin.Name} {admin.Surname}" : "";
+        var admin = await _context.Admins.FirstOrDefaultAsync(a => a.Email == User.Identity!.Name);
+
+        string preparedBy = "";
+        if (admin != null)
+            preparedBy = admin.Name + " " + admin.Surname;
 
         byte[] file = _ek17Service.Generate(completed, preparedBy);
 
         // dosyayı tarayıcıya indirilecek excel dosyası olarak gönderir
         return File(file,
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            $"Ek-17_{DateTime.Today:yyyy-MM-dd}.xlsx");
+            "Ek-17.xlsx");
     }
 }
