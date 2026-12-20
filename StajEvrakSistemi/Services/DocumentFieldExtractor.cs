@@ -117,11 +117,13 @@ public static class DocumentFieldExtractor
         // bu yüzden iki rakam arasındaki boşlukları siliyoruz
         tcSection = Regex.Replace(tcSection, @"(?<=\d)\s+(?=\d)", "");
 
-        var tcMatch = Regex.Match(tcSection, @"\b\d{11}\b"); // 11 basamaklı bir sayı arar
+        // uzunluğa burada bakmıyoruz: 10 ya da 12 haneli yazılmışsa da okunsun,
+        // hane sayısı hatasını TcValidator versin ve ekranda belgede ne yazdığı görünsün
+        var tcMatch = Regex.Match(tcSection, @"\d+");
         fields.TcKimlikNo = tcMatch.Success ? tcMatch.Value : null;
 
         // "38472910510 / T.C." → eğik çizgiden sonrası uyruk
-        var nationalityMatch = Regex.Match(tcSection, @"\d{11}\s*/\s*(.+)");
+        var nationalityMatch = Regex.Match(tcSection, @"\d+\s*/\s*(.+)");
         fields.Nationality = nationalityMatch.Success
             ? nationalityMatch.Groups[1].Value.Trim()
             : null;
