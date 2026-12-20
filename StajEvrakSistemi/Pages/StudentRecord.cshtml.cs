@@ -106,6 +106,7 @@ public class StudentRecordModel : PageModel
         }
         // formdan sahte rapor satırı gönderilmesini engeller, raporu sadece sunucu doldurur
         StudentRecord.ValidationReports.Clear();
+        StudentRecord.Student = null;
 
         // formdan bu alanlara değer gönderilmesini engeller, bu alanları sadece belgeden okunan bilgiler doldurur
         GoogleFormDataConverter.FillFromDocument(StudentRecord, new ExtractedStudentFields());

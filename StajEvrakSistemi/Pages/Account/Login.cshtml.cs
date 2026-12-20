@@ -42,8 +42,9 @@ public class LoginModel : PageModel
     }
     public async Task<IActionResult> OnPost() //async asenkron çalışmasını sağlar, task ise yönlendirme yapacağını belirtir
     {
-        StajEvrakSistemi.Models.Student? student = _context.Students.FirstOrDefault(s => s.Email == Email);
-        StajEvrakSistemi.Models.Admin? admin = _context.Admins.FirstOrDefault(s => s.Email == Email);
+        string normalizedEmail = Email.Trim().ToLower();
+        StajEvrakSistemi.Models.Student? student = _context.Students.FirstOrDefault(s => s.Email == normalizedEmail);
+        StajEvrakSistemi.Models.Admin? admin = _context.Admins.FirstOrDefault(s => s.Email == normalizedEmail);
         StajEvrakSistemi.Models.User? varsayilan = null;
         if (student != null)
         {
