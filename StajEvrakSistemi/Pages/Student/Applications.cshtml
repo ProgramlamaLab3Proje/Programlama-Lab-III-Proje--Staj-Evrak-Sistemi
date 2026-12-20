@@ -18,6 +18,11 @@
         Staj başvurularınızı ve güncel belge durumlarını buradan takip edebilirsiniz.
     </p>
 
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success">@success</div>
+    }
+
     @*
         Applications.cshtml.cs dosyasından gelen başvuru listesi kontrol edilir.
         Liste boşsa tablo yerine bilgilendirme mesajı gösterilir.

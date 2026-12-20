@@ -39,9 +39,6 @@ public class StudentRecordModel : PageModel
     public DateTime? EndDate { get; set; }
 
     [BindProperty]
-    public DateTime? SubmissionDate { get; set; }
-
-    [BindProperty]
     public StudentRecord StudentRecord { get; set; } = new();
 
     [BindProperty]
@@ -75,7 +72,7 @@ public class StudentRecordModel : PageModel
     public IActionResult OnPost()
     {
         // temel tarihlerin girilip girilmediğini kontrol etmek için
-        if (StartDate.HasValue && EndDate.HasValue && SubmissionDate.HasValue)
+        if (StartDate.HasValue && EndDate.HasValue)
         {
             // seçilen günleri DayOfWeek türüne çevir
             var selectedDaysEnum = SelectedDays
@@ -87,7 +84,7 @@ public class StudentRecordModel : PageModel
                 StartDate.Value,
                 EndDate.Value,
                 selectedDaysEnum,
-                SubmissionDate.Value
+                DateTime.Today
             );
         }
 
@@ -187,6 +184,10 @@ public class StudentRecordModel : PageModel
         if (record == null)
             return NotFound();
 
+        // tamamlanmış başvurunun bilgileri artık değiştirilemez
+        if (record.Status == BelgeDurumu.Tamamlandi)
+            return BadRequest();
+
         if (string.IsNullOrWhiteSpace(engineerDepartment))
         {
             // boş bırakıldıysa pop-up'ı tekrar göster
@@ -200,9 +201,8 @@ public class StudentRecordModel : PageModel
         record.EngineerDepartment = engineerDepartment.Trim();
         await _context.SaveChangesAsync();
 
-        UploadMessage = "Mühendisin mezun olduğu bölüm başvurunuza eklendi.";
-        IsUploadSuccess = true;
-        return Page();
+        TempData["Success"] = "Başvurunuz kaydedildi. Mühendisin mezun olduğu bölüm başvurunuza eklendi.";
+        return RedirectToPage("/Student/Applications");
     }
 
     private async Task ValidateAndSaveEk16Async()
@@ -536,7 +536,7 @@ public class StudentRecordModel : PageModel
         }
 
         // ----- 6) ÖĞRETİM YILI -----
-        // kural: "2025-2026 Bahar" gibi ardışık iki yıl + yarıyıl; staj tarihi de bu yıllardan birinde olmalı
+        // kural: "2026-2027 Bahar" gibi ardışık iki yıl + yarıyıl; staj tarihi de bu yıllardan birinde olmalı
         var yearMatch = Regex.Match(
             fields.AcademicYear ?? "",
             @"(\d{4})\s*-\s*(\d{4})\s*(Güz|Bahar|Yaz)?",
@@ -544,7 +544,7 @@ public class StudentRecordModel : PageModel
 
         if (!yearMatch.Success)
         {
-            AddError("Öğretim yılı", "Öğretim yılı \"2025-2026 Bahar\" biçiminde yazılmalıdır.");
+            AddError("Öğretim yılı", "Öğretim yılı \"2026-2027 Bahar\" biçiminde yazılmalıdır.");
         }
         else
         {
@@ -593,12 +593,14 @@ public class StudentRecordModel : PageModel
                 $"Belgedeki tarih ({documentEnd:dd.MM.yyyy}) girilen tarihle ({EndDate:dd.MM.yyyy}) uyuşmuyor.");
 
         // gün hesabı için tarihler ve günler seçilmiş olmalı
-        if (StartDate == null || EndDate == null || SubmissionDate == null || SelectedDays.Count == 0)
+        if (StartDate == null || EndDate == null || SelectedDays.Count == 0)
             return;
 
         var selectedDays = SelectedDays.Select(d => Enum.Parse<DayOfWeek>(d)).ToList();
+
+        // belgenin teslim tarihi, yüklendiği gündür (öğrencinin girdiği tarih değil)
         CalendarCalculationResult result = _calendarService.Calculate(
-            StartDate.Value, EndDate.Value, selectedDays, SubmissionDate.Value);
+            StartDate.Value, EndDate.Value, selectedDays, DateTime.Today);
 
         // takvim motorunun bulduğu hatalar (30 gün kuralı vb.) da rapora eklenir
         foreach (string message in result.ErrorMessages)

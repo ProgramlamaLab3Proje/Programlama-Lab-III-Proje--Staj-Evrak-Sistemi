@@ -45,7 +45,8 @@
                     <div class="col-md-6">
                         <label class="form-label fw-bold">Doğum Tarihi</label>
                         <input type="text" id="birth_date" class="form-control student-required" name="StudentRecord.BirthDate"
-                               value="" placeholder="gg.aa.yyyy" maxlength="10" autocomplete="off" />
+                               value="@(Model.StudentRecord.BirthDate == default ? "" : Model.StudentRecord.BirthDate.ToString("dd.MM.yyyy"))" 
+                               placeholder="gg.aa.yyyy" maxlength="10" autocomplete="off" />
                     </div>
 
                     <!-- Bölüm ve Staj Gün Sayısı -->
@@ -149,9 +150,9 @@
 
                         <div class="mb-3">
                             <label for="submission_date" class="form-label fw-bold">Evrak Teslim Tarihi</label>
-                            <input type="text" id="submission_date" asp-for="SubmissionDate" asp-format="{0:dd.MM.yyyy}"
-                                   class="form-control" placeholder="gg.aa.yyyy" maxlength="10" autocomplete="off" required />
-                            <small class="text-muted d-block mt-1">Belge, staj başlangıcından en az 30 gün önce teslim edilmelidir.</small>
+                            <input type="text" id="submission_date" class="form-control"
+                                   value="@DateTime.Today.ToString("dd.MM.yyyy")" readonly />
+                            <small class="text-muted d-block mt-1">Teslim tarihi, belgenin yüklendiği gündür. Belge, staj başlangıcından en az 30 gün önce teslim edilmelidir.</small>
                         </div>
 
                         <!-- Haftalık gün seçimi -->
