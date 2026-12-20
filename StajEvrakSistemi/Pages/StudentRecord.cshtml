@@ -191,7 +191,12 @@
                             <label for="UploadedFile" class="form-label fw-bold">Ek-16 Staj Belgesi Yükle</label>
                             <input type="file" class="form-control student-required" id="UploadedFile" asp-for="UploadedFile" accept=".doc,.docx,.pdf,.jpg,.jpeg,.png" /> 
                             <small class="text-muted d-block mt-1">Kabul edilen formatlar: Word (.doc/.docx), PDF, JPEG, PNG</small>
-                            
+                            <!-- Öğrenci yüklemeden önce rehberdeki kontrol listesine bakabilsin diye link; yeni sekmede açılır ki form verileri kaybolmasın -->
+                            <small class="d-block mt-1">
+                                <a asp-page="/StajRehberi" asp-fragment="basvuru-formu" target="_blank">
+                                    Yükleme yapmadan önce Ek-16 kontrol listesine göz atın
+                                </a>
+                            </small>
                             <!-- Belge seçildiği anda otomatik çalışan denetim mesajı -->
                             <div id="clientMessage" class="alert mt-2 py-2 mb-0" style="display:none;"></div>
 
