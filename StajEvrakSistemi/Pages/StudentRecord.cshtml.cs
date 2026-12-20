@@ -23,7 +23,7 @@ public class StudentRecordModel : PageModel
     private readonly GoogleFormService _googleFormService;
     private readonly IOcrService _ocrService;
     private string? _savedFileName;
-
+    private CSVRecord? _csvRecord;
     public StudentRecordModel(Context context, StatusService statusService, GoogleFormService googleFormService, IOcrService ocrService)
     {
         _context = context;
@@ -139,12 +139,12 @@ public class StudentRecordModel : PageModel
 
         // forms.gle kısa bağlantısı yerine formun tam adresini kaydet
         StudentRecord.GoogleFormUrl = formCheck.ViewUrl;
-
+        // belge okunurken karşılaştırılabilmesi için öğrencinin test veri setindeki kaydı bulunur
+        _csvRecord = await _context.CSVRecords
+            .FirstOrDefaultAsync(c => c.StudentNumber == StudentRecord.StudentNumber);
         await ValidateAndSaveEk16Async();
         if (!IsUploadSuccess)
             return Page();
-        // öğrenci bilgileri test veri setiyle (CSV) karşılaştırılır, uyuşmazlıklar rapora eklenir (madde 4.3)
-        await CompareWithCsvAsync();
 
         // sunucuya kaydetme işlemleri
         StudentRecord.Id = 0;
@@ -502,6 +502,21 @@ public class StudentRecordModel : PageModel
                 $"Belgedeki bilgi ({comparison.DocumentValue}) girilen bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
         }
 
+        // ----- BELGE ↔ ÖĞRENCİ VERİ SETİ (CSV) KARŞILAŞTIRMASI (madde 4.3) -----
+        // belgeden okunan bilgiler, admin'in yüklediği veri setindeki kayıtla aynı servisle karşılaştırılır.
+        // CSVRecord da StudentRecord gibi StudentInformations'tan türediği için Compare metoduna doğrudan verilebilir.
+        // öğrenci veri setinde yoksa karşılaştırma yapılmaz (veri seti admin tarafında test amaçlıdır)
+        if (_csvRecord != null)
+        {
+            var csvComparisons = DocumentComparisonService.Compare(fields, _csvRecord);
+
+            foreach (var comparison in csvComparisons.Where(c => !c.IsMatch))
+            {
+                AddError(
+                    comparison.FieldName,
+                    $"Belgedeki bilgi ({comparison.DocumentValue}) öğrenci veri setindeki bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
+            }
+        }
 
         // ----- 5) MÜHENDİS SAYISI -----
         // kural: en az 1 olmalı (5'in altındaysa pop-up ile sorulur)
@@ -667,35 +682,6 @@ public class StudentRecordModel : PageModel
     }
     // başvurudaki öğrenci bilgilerini csv ile karşılaştırır.
     // belge yüklemede formla zaten karşılaştırıldığı için form - CSV karşılaştırması aynı zamanda belge - CSV karşılaştırmasıdır
-    private async Task CompareWithCsvAsync()
-    {
-        var csv = await _context.CSVRecords
-            .FirstOrDefaultAsync(c => c.StudentNumber == StudentRecord.StudentNumber);
-
-        // öğrenci veri setinde yoksa karşılaştırma yapılmaz
-        if (csv == null)
-            return;
-
-        var checks = new List<(string FieldName, string Form, string Csv)>
-        {
-            ("Ad", StudentRecord.Name, csv.Name),
-            ("Soyad", StudentRecord.Surname, csv.Surname),
-            ("T.C. Kimlik No", StudentRecord.NationalId, csv.NationalId),
-            ("Doğum tarihi", StudentRecord.BirthDate.ToString("dd.MM.yyyy"), csv.BirthDate.ToString("dd.MM.yyyy")),
-            ("Bölüm", StudentRecord.Department, csv.Department),
-            ("E-posta", StudentRecord.Email, csv.Email),
-            ("Telefon", StudentRecord.PhoneNumber, csv.PhoneNumber)
-        };
-
-        foreach (var check in checks)
-        {
-            string form = (check.Form ?? "").Trim().ToLower();
-            string data = (check.Csv ?? "").Trim().ToLower();
-
-            if (form != data)
-                AddError(check.FieldName, $"Öğrenci veri setindeki bilgiyle ({check.Csv}) uyuşmuyor.");
-        }
-    }
     // hatayı hem ekranda gösterilen listeye hem de veritabanına kaydedilecek rapora ekler
     private void AddError(string fieldName, string message)
     {
