@@ -1,0 +1,51 @@
+﻿@page "{id:int}"
+@model StajEvrakSistemi.Pages.Admin.EditModel
+@{
+    ViewData["Title"] = "Başvuruyu Düzenle";
+}
+
+<div class="container mt-4 mb-5" style="max-width: 900px;">
+    <a asp-page="/Admin/Details" asp-route-id="@Model.Input.Id" class="btn btn-link px-0 mb-2">&larr; Detaya dön</a>
+    <h2 class="mb-4">Başvuruyu Düzenle</h2>
+
+    <form method="post">
+
+        @* öğrenci bilgileri *@
+        <div class="card mb-4">
+            <div class="card-header fw-bold">Öğrenci Bilgileri</div>
+            <div class="card-body row g-3">
+                <div class="col-md-6"><label class="form-label">Ad</label><input asp-for="Input.Name" class="form-control" /></div>
+                <div class="col-md-6"><label class="form-label">Soyad</label><input asp-for="Input.Surname" class="form-control" /></div>
+                <div class="col-md-4"><label class="form-label">Öğrenci No</label><input asp-for="Input.StudentNumber" class="form-control" /></div>
+                <div class="col-md-4"><label class="form-label">T.C. / Kimlik No</label><input asp-for="Input.NationalId" class="form-control" /></div>
+                <div class="col-md-4"><label class="form-label">Uyruk</label><input asp-for="Input.Nationality" class="form-control" /></div>
+                <div class="col-md-4"><label class="form-label">Doğum Tarihi</label><input asp-for="Input.BirthDate" type="date" class="form-control" /></div>
+                <div class="col-md-8"><label class="form-label">Bölüm</label><input asp-for="Input.Department" class="form-control" /></div>
+                <div class="col-md-6"><label class="form-label">E-posta</label><input asp-for="Input.Email" class="form-control" /></div>
+                <div class="col-md-6"><label class="form-label">Telefon</label><input asp-for="Input.PhoneNumber" class="form-control" /></div>
+                <div class="col-12"><label class="form-label">Adres</label><input asp-for="Input.Address" class="form-control" /></div>
+            </div>
+        </div>
+
+        @* ek17 ve google forma giden staj işletme bilgileri *@
+        <div class="card mb-4">
+            <div class="card-header fw-bold">Staj ve İşletme Bilgileri</div>
+            <div class="card-body row g-3">
+                <div class="col-md-6"><label class="form-label">Dönem (ör. 2026-2027 Güz)</label><input asp-for="Input.Term" class="form-control" /></div>
+                <div class="col-md-6"><label class="form-label">Sağlık Yardım Statüsü (1-6)</label><input asp-for="Input.HealthAssistanceStatusNumber" type="number" min="1" max="6" class="form-control" /></div>
+                <div class="col-md-4"><label class="form-label">Staj Başlangıç</label><input asp-for="Input.InternshipStartDate" type="date" class="form-control" /></div>
+                <div class="col-md-4"><label class="form-label">Staj Bitiş</label><input asp-for="Input.InternshipEndDate" type="date" class="form-control" /></div>
+                <div class="col-md-4"><label class="form-label">Staj Gün Sayısı</label><input asp-for="Input.InternshipDays" type="number" min="0" class="form-control" /></div>
+                <div class="col-md-6"><label class="form-label">İşletme Adı</label><input asp-for="Input.CompanyName" class="form-control" /></div>
+                <div class="col-md-6"><label class="form-label">İşletme Adresi</label><input asp-for="Input.CompanyAddress" class="form-control" /></div>
+                <div class="col-12 form-check ms-2">
+                    <input asp-for="Input.IsAbroad" class="form-check-input" />
+                    <label asp-for="Input.IsAbroad" class="form-check-label">Yurtdışı stajı</label>
+                </div>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Kaydet</button>
+        <a asp-page="/Admin/Details" asp-route-id="@Model.Input.Id" class="btn btn-outline-secondary ms-2">Vazgeç</a>
+    </form>
+</div>

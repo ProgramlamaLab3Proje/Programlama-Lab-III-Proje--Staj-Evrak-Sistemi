@@ -15,9 +15,10 @@ public class DocumentFieldComparison
 
 public static class DocumentComparisonService
 {
+    // StudentInformationsın hem öğrencinin girdiği başvuru hem de test veri setinden alınmasını sağlar (ben csv için ekledim -büşra)
     public static List<DocumentFieldComparison> Compare(
         ExtractedStudentFields extracted,
-        StudentRecord entered)
+        StudentInformations entered)
     {
         return new List<DocumentFieldComparison>
         {

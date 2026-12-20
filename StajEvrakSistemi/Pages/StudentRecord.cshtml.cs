@@ -23,7 +23,7 @@ public class StudentRecordModel : PageModel
     private readonly GoogleFormService _googleFormService;
     private readonly IOcrService _ocrService;
     private string? _savedFileName;
-
+    private CSVRecord? _csvRecord;
     public StudentRecordModel(Context context, StatusService statusService, GoogleFormService googleFormService, IOcrService ocrService)
     {
         _context = context;
@@ -106,6 +106,7 @@ public class StudentRecordModel : PageModel
         }
         // formdan sahte rapor satırı gönderilmesini engeller, raporu sadece sunucu doldurur
         StudentRecord.ValidationReports.Clear();
+        StudentRecord.Student = null;
 
         // formdan bu alanlara değer gönderilmesini engeller, bu alanları sadece belgeden okunan bilgiler doldurur
         GoogleFormDataConverter.FillFromDocument(StudentRecord, new ExtractedStudentFields());
@@ -139,7 +140,9 @@ public class StudentRecordModel : PageModel
 
         // forms.gle kısa bağlantısı yerine formun tam adresini kaydet
         StudentRecord.GoogleFormUrl = formCheck.ViewUrl;
-
+        // belge okunurken karşılaştırılabilmesi için öğrencinin test veri setindeki kaydı bulunur
+        _csvRecord = await _context.CSVRecords
+            .FirstOrDefaultAsync(c => c.StudentNumber == StudentRecord.StudentNumber);
         await ValidateAndSaveEk16Async();
         if (!IsUploadSuccess)
             return Page();
@@ -499,6 +502,21 @@ public class StudentRecordModel : PageModel
                 $"Belgedeki bilgi ({comparison.DocumentValue}) girilen bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
         }
 
+        // ----- BELGE ↔ ÖĞRENCİ VERİ SETİ (CSV) KARŞILAŞTIRMASI (madde 4.3) -----
+        // belgeden okunan bilgiler, admin'in yüklediği veri setindeki kayıtla aynı servisle karşılaştırılır.
+        // CSVRecord da StudentRecord gibi StudentInformations'tan türediği için Compare metoduna doğrudan verilebilir.
+        // öğrenci veri setinde yoksa karşılaştırma yapılmaz (veri seti admin tarafında test amaçlıdır)
+        if (_csvRecord != null)
+        {
+            var csvComparisons = DocumentComparisonService.Compare(fields, _csvRecord);
+
+            foreach (var comparison in csvComparisons.Where(c => !c.IsMatch))
+            {
+                AddError(
+                    comparison.FieldName,
+                    $"Belgedeki bilgi ({comparison.DocumentValue}) öğrenci veri setindeki bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
+            }
+        }
 
         // ----- 5) MÜHENDİS SAYISI -----
         // kural: en az 1 olmalı (5'in altındaysa pop-up ile sorulur)
@@ -662,7 +680,8 @@ public class StudentRecordModel : PageModel
         if (images.AdvisorApprovalSigned)
             AddError("Staj danışmanı onayı", "Bu kısım boş bırakılmalıdır (imza tespit edildi).");
     }
-
+    // başvurudaki öğrenci bilgilerini csv ile karşılaştırır.
+    // belge yüklemede formla zaten karşılaştırıldığı için form - CSV karşılaştırması aynı zamanda belge - CSV karşılaştırmasıdır
     // hatayı hem ekranda gösterilen listeye hem de veritabanına kaydedilecek rapora ekler
     private void AddError(string fieldName, string message)
     {

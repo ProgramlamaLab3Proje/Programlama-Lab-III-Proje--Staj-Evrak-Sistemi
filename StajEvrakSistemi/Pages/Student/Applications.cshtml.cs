@@ -40,6 +40,7 @@ public class ApplicationsModel : PageModel
         // Veritabanından yalnızca giriş yapan öğrenciye ait başvuruları getirir.
         // Başvuruları oluşturulma tarihine göre yeniden eskiye sıralar.
         Applications = await _context.StudentRecords
+            .Include(record => record.ValidationReports)
             .Where(record => record.StudentId == studentId)
             .OrderByDescending(record => record.CreatedAt)
             .ToListAsync();

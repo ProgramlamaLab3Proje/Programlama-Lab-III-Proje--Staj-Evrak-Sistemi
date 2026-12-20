@@ -53,6 +53,7 @@
                         <th>Belge Adı</th>
                         <th>Başvuru Durumu</th>
                         <th>Belge İşlemi</th>
+                        <th>Rapor</th>
                     </tr>
                 </thead>
 
@@ -132,7 +133,25 @@
                                     <span>Belge mevcut değil</span>
                                 }
                             </td>
-
+                            @* belgede bulunan hatalar, tıklayınca açılır *@
+                            <td>
+                                @if (application.ValidationReports.Count == 0)
+                                {
+                                    <span class="text-success">Hata bulunmadı</span>
+                                }
+                                else
+                                {
+                                    <details>
+                                        <summary class="text-danger">@application.ValidationReports.Count hata</summary>
+                                        <ul class="small mb-0 mt-2 ps-3">
+                                            @foreach (var issue in application.ValidationReports)
+                                            {
+                                                <li><strong>@issue.FieldName:</strong> @issue.Message</li>
+                                            }
+                                        </ul>
+                                    </details>
+                                }
+                            </td>
                         </tr>
                     }
                 </tbody>
