@@ -4,14 +4,18 @@
     ViewData["Title"] = "Öğrenci Kayıtları";
 }
 
-<div class="container mt-4">
+<div class="container mt-4 csv-page">
     <h2>Öğrenci Verileri</h2>
 
-    <form method="post" enctype="multipart/form-data">
-        <input type="file" asp-for="CsvFile" accept=".csv" class="form-control mb-2" />
-        <p>(CSV türündeki dosyalar kabul edilmektedir. Dosya boyutu 5 mb sınırının altında olmalıdır)</p>
-        <button type="submit" class="btn btn-primary">Yükle</button>
-    </form>
+    <div class="card mt-3">
+        <div class="card-body">
+            <form method="post" enctype="multipart/form-data">
+                <input type="file" asp-for="CsvFile" accept=".csv" class="form-control mb-2" />
+                <p class="small text-muted">(CSV türündeki dosyalar kabul edilmektedir. Dosya boyutu 5 mb sınırının altında olmalıdır)</p>
+                <button type="submit" class="btn btn-primary">Yükle</button>
+            </form>
+        </div>
+    </div>
     
     @if (Model.Message != null)
     {
@@ -22,11 +26,11 @@
 
     @if (Model.Errors.Any())
     {
-        <ul class="small text-danger mt-2">
+        <ul class="small text-danger mt-3 csv-errors">
             @foreach (var error in Model.Errors)
             {
                 <li>@error</li>
             }
         </ul>
     }
-</div>
+</div>
