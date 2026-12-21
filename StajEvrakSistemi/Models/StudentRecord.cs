@@ -1,5 +1,6 @@
 ﻿namespace StajEvrakSistemi.Models
 {
+    //öğrencinin staj başvurusu
     public class StudentRecord : StudentInformations
     {
         public int StudentId { get; set; }
@@ -9,6 +10,7 @@
         public BelgeDurumu Status { get; set; } = BelgeDurumu.Yuklendi;
         public List<ValidationReport> ValidationReports { get; set; } = new();
         public string? GoogleFormUrl { get; set; }
+        //belgeden okunan staj ve işletme bilgileri, ek-17 ve google form bunları kullanır
         public DateTime? InternshipStartDate { get; set; }
         public DateTime? InternshipEndDate { get; set; }
         public int? InternshipDays { get; set; }

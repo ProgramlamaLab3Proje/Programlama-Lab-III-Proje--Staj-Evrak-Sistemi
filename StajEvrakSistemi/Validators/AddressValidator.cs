@@ -13,8 +13,7 @@ public class AddressValidator : BaseValidator
                                      .Select(part => part.Trim())
                                      .ToList();
 
-        // son bölüm "İzmit/Kocaeli" gibi İlçe/İl şeklinde yazıldıysa
-        // onu da iki ayrı bölüme ayırıyoruz (proje dokümanındaki "İlçe/İl" yazımı)
+        // son bölüm İlçe/İl şeklinde yazıldıysa iki ayrı bölüme ayrılır
         if (partList.Count == 5 && partList[4].Contains('/'))
         {
             string[] ilceIl = partList[4].Split('/')
@@ -36,13 +35,13 @@ public class AddressValidator : BaseValidator
                 "Adres; Mahalle, Cadde/Sokak, Bina No, Daire No, İlçe ve İl sırasıyla yazılmalıdır.");
         }
 
-        // ----- BOŞ BÖLÜM KONTROLÜ -----
+        // BOŞ BÖLÜM KONTROLÜ
         if (parts.Any(string.IsNullOrWhiteSpace))
         {
             return ValidationResult.Failure("Adresin hiçbir bölümü boş bırakılamaz.");
         }
 
-        // ----- MAHALLE KONTROLÜ -----
+        // MAHALLE KONTROLÜ
         if (!parts[0].EndsWith("Mahallesi", StringComparison.OrdinalIgnoreCase) &&
             !parts[0].EndsWith("Mah.", StringComparison.OrdinalIgnoreCase))
         {
@@ -50,7 +49,7 @@ public class AddressValidator : BaseValidator
                 "Adresin ilk bölümü mahalle adı olmalıdır (örn: Yenimahalle Mahallesi).");
         }
 
-        // ----- CADDE/SOKAK KONTROLÜ -----
+        // CADDE/SOKAK KONTROLÜ
         if (!parts[1].EndsWith("Caddesi", StringComparison.OrdinalIgnoreCase) &&
             !parts[1].EndsWith("Cad.", StringComparison.OrdinalIgnoreCase) &&
             !parts[1].EndsWith("Sokağı", StringComparison.OrdinalIgnoreCase) &&
@@ -60,7 +59,7 @@ public class AddressValidator : BaseValidator
             return ValidationResult.Failure(
                 "Adresin ikinci bölümü cadde veya sokak adı olmalıdır.");
         }
-        // ----- BİNA NO KONTROLÜ -----
+        // BİNA NO KONTROLÜ
         if(!parts[2].StartsWith("No:", StringComparison.OrdinalIgnoreCase))
         {
             return ValidationResult.Failure(
@@ -76,7 +75,7 @@ public class AddressValidator : BaseValidator
                 "Bina numarası geçerli bir numara içermelidir.");
         }
 
-        // ----- DAİRE NO KONTROLÜ -----
+        // DAİRE NO KONTROLÜ
         if (!parts[3].StartsWith("Daire:", StringComparison.OrdinalIgnoreCase))
         {
             return ValidationResult.Failure(

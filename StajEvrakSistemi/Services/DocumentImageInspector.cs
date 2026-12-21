@@ -22,13 +22,12 @@ public class ImageCheckResult
 }
 
 // PDF sayfasını resme çevirip imza, kaşe ve onay alanlarını piksel yoğunluğuna göre kontrol eder.
-// Bölgeler sabit koordinatla değil, etiketlerin ("İmza / Kaşe", "Tarih:", "Adı:") konumuna göre bulunur,
-// çünkü içerik uzadıkça tablolar kayıyor.
+// Bölgeler sabit koordinatla değil etiketlerin konumuna göre bulunur, çünkü içerik uzadıkça tablolar kayabilir
 public static class DocumentImageInspector
 {
     private const int Dpi = 150;
 
-    // Eşik değerleri iki test belgesiyle belirlendi (yüzde olarak)
+    // Eşik değerleri iki test belgesiyle yüzde olarak belirlendi
     private const double InkThreshold = 0.15;    // bu orandan fazla koyu piksel varsa imza var sayılır
     private const double StampThreshold = 0.8;   // bu orandan fazla renkli piksel varsa kaşe var sayılır
 
@@ -40,7 +39,7 @@ public static class DocumentImageInspector
         var result = new ImageCheckResult();
         byte[] pdfBytes = File.ReadAllBytes(filePath);
 
-        // ----- 1) Kelimeleri ve konumlarını oku -----
+        // Kelimeleri ve konumlarını okur
         List<Box> words;
         double pageWidth, pageHeight;
 
@@ -67,7 +66,7 @@ public static class DocumentImageInspector
             return result;
         }
 
-        // ----- 2) Etiketleri bul -----
+        // Etiketleri bulur
         var stampLabel = words.FirstOrDefault(w => w.Text.StartsWith("Kaşe"));
         var signatureLabel = stampLabel == null ? null :
             words.FirstOrDefault(w => w.Text.StartsWith("İmza") && Math.Abs(w.Top - stampLabel.Top) < 3);
@@ -84,12 +83,12 @@ public static class DocumentImageInspector
             return result;
         }
 
-        // Onay tablosunun alt sınırı: altındaki "ÖNEMLİ NOT" yazısı (yoksa tahmini 30 punto)
+        // Onay tablosunun alt sınırı altındaki ÖNEMLİ NOT yazısıdır, yoksa 30 punto alınır
         var importantNote = words.FirstOrDefault(w => w.Text.StartsWith("ÖNEMLİ") && w.Top > studentDateLabel.Top);
         double approvalBottom = importantNote?.Top ?? studentDateLabel.Bottom + 30;
         double rightEdge = pageWidth - 29; // tabloların sağ kenarı
 
-        // ----- 3) Kontrol edilecek bölgeler -----
+        // Kontrol edilecek bölgeler
         var employerRegion = new Box("employer",
             signatureLabel.Left - 2, stampLabel.Bottom + 1, rightEdge, approvalHeader.Top - 2);
 
@@ -99,9 +98,9 @@ public static class DocumentImageInspector
         var advisorRegion = new Box("advisor",
             advisorNameLabel.Left - 2, advisorNameLabel.Top - 3, rightEdge, approvalBottom - 3);
 
-        // ----- 4) Sayfayı resme çevir ve bölgeleri incele -----
+        // Sayfayı resme çevirip bölgeleri inceler
         using SKBitmap bitmap = Conversion.ToImage(pdfBytes, page: 0, options: new RenderOptions(Dpi: Dpi));
-        double scale = bitmap.Width / pageWidth; // punto → piksel
+        double scale = bitmap.Width / pageWidth; // punto piksele çevrilir
 
         var employer = AnalyzeRegion(bitmap, employerRegion, words, scale);
         var student = AnalyzeRegion(bitmap, studentRegion, words, scale);
@@ -117,7 +116,7 @@ public static class DocumentImageInspector
     }
 
 
-    // Taranmış PDF'in ilk sayfasını JPEG olarak kaydeder (Azure OCR'a göndermek için).
+    // Taranmış PDF'in ilk sayfasını Azure OCR'a göndermek için JPEG olarak kaydeder.
     // PNG yerine JPEG: Azure'un ücretsiz planı 4 MB'tan büyük dosyaları kabul etmiyor, PNG bu sınırı aşabiliyor.
     public static void SavePdfPageAsJpeg(string pdfPath, string jpegPath)
     {
@@ -187,7 +186,7 @@ public static class DocumentImageInspector
         }
     }
 
-    // Bölgedeki koyu (imza) ve renkli (kaşe) piksellerin yüzdesini hesaplar.
+    // Bölgedeki imza için koyu ve kaşe için renkli piksellerin yüzdesini hesaplar.
     // Basılı kelimeler ve tablo çizgileri hesaba katılmaz.
     private static (double InkPercent, double ColorPercent) AnalyzeRegion(
         SKBitmap bitmap, Box region, List<Box> words, double scale)
@@ -270,15 +269,15 @@ public static class DocumentImageInspector
     }
 
 
-    // ================= ORTAK: PİKSEL SINIFLANDIRMA =================
+    // PİKSEL SINIFLANDIRMA (ortak)
 
-    // Koyu piksel: imza (siyah ya da koyu lacivert kalem)
+    // Koyu piksel imza sayılır
     private static bool IsDark(SKColor c)
     {
         return 0.299 * c.Red + 0.587 * c.Green + 0.114 * c.Blue < 150;
     }
 
-    // Canlı renkte ve orta/açık tonda piksel: kaşe (mavi, mor, kırmızı).
+    // Canlı renkte ve orta ya da açık tonda piksel kaşe sayılır.
     // Koyu lacivert imzalar buna girmez, IsDark tarafından imza sayılır.
     private static bool IsStampColor(SKColor c)
     {
@@ -286,12 +285,12 @@ public static class DocumentImageInspector
         return saturation > 31 && value > 50 && value < 92;
     }
 
-    // ================= WORD (DOCX) =================
+    // WORD BELGESİ KONTROLÜ
     // Word'de imza ve kaşe, tablonun ilgili hücresine eklenmiş resimler olarak duruyor.
     // Hücreyi etiketinden bulup içindeki resimlerin piksellerine bakıyoruz.
 
-    private const double DocxInkThreshold = 0.5;    // % - bu orandan fazla koyu piksel varsa imza var
-    private const double DocxStampThreshold = 2.0;  // % - bu orandan fazla renkli piksel varsa kaşe var
+    private const double DocxInkThreshold = 0.5;    // bu yüzdeden fazla koyu piksel varsa imza var
+    private const double DocxStampThreshold = 2.0;  // bu yüzdeden fazla renkli piksel varsa kaşe var
 
     public static ImageCheckResult InspectDocx(string filePath)
     {
@@ -357,7 +356,7 @@ public static class DocumentImageInspector
             if (!mainPart.TryGetPartById(relationshipId, out var part) || part is not ImagePart imagePart)
                 continue;
 
-            // Resmi önce belleğe kopyalıyoruz: Word dosyasının içinden gelen akış (stream)
+            // Resmi önce belleğe kopyalıyoruz çünkü Word dosyasının içinden gelen stream
             // geri sarılamıyor, bu da bazı resimlerin okunamamasına yol açıyordu.
             byte[] imageBytes;
             using (var stream = imagePart.GetStream())
@@ -394,14 +393,14 @@ public static class DocumentImageInspector
     }
 
 
-    // ================= FOTOĞRAF / TARANMIŞ BELGE (OCR) =================
+    // FOTOĞRAF VE TARANMIŞ BELGE KONTROLÜ
     // Fotoğrafın içinde "şu yazı şurada" bilgisi yok, etiketlerin konumunu Azure OCR'dan alıyoruz.
     // Fotoğrafta ışık her yerde aynı değil (gölge, sarımsı kağıt), bu yüzden koyu pikseli sabit bir
     // eşikle değil, çevresindeki kağıdın parlaklığına göre buluyoruz.
     // Eşikler: el yazılı fotoğraf, geçerli/hatalı PNG ve imzası/kaşesi silinmiş kopyalarla belirlendi.
 
-    private const double PhotoInkThreshold = 0.2;    // % - bu orandan fazla koyu piksel varsa imza var
-    private const double PhotoStampThreshold = 0.5;  // % - bu orandan fazla renkli piksel varsa kaşe var
+    private const double PhotoInkThreshold = 0.2;    // bu yüzdeden fazla koyu piksel varsa imza var
+    private const double PhotoStampThreshold = 0.5;  // bu yüzdeden fazla renkli piksel varsa kaşe var
     private const int PaperBlockSize = 32;           // kağıt parlaklığının hesaplandığı karenin boyu (piksel)
 
     // Bölgelerin içinde kalan basılı etiketler: imza sayılmasınlar diye maskeleniyor
@@ -427,13 +426,13 @@ public static class DocumentImageInspector
             return result;
         }
 
-        double scale = bitmap.Width / (double)ocr.PageWidth; // OCR birimi → piksel
+        double scale = bitmap.Width / (double)ocr.PageWidth; // OCR birimini piksele çevrilir
 
         var words = ocr.Words
             .Select(w => new Box(w.Text, w.Left, w.Top, w.Right, w.Bottom))
             .ToList();
 
-        // ----- 1) Etiketleri bul -----
+        // Etiketleri bulur
         var stampLabel = words.FirstOrDefault(w => w.Text.StartsWith("Kaşe"));
         if (stampLabel == null)
         {
@@ -457,7 +456,7 @@ public static class DocumentImageInspector
             return result;
         }
 
-        // ----- 2) Kontrol edilecek bölgeler (OCR birimiyle) -----
+        // Kontrol edilecek bölgeler (ocr birimiyle)
         var importantNote = words.FirstOrDefault(w => w.Text.StartsWith("ÖNEMLİ") && w.Top > approvalHeader.Top);
         double bottom = importantNote != null ? importantNote.Top - h : advisorNameLabel.Bottom + 10 * h;
         double right = words.Max(w => w.Right);
@@ -478,13 +477,13 @@ public static class DocumentImageInspector
         var advisorRegion = new Box("advisor",
             advisorNameLabel.Left - 0.3 * h, advisorNameLabel.Top - 0.3 * h, right, bottom);
 
-        // ----- 3) Bölgeleri incele -----
+        // Bölgeleri inceler
         var employer = AnalyzePhotoRegion(bitmap, employerRegion, words, scale);
         var student = AnalyzePhotoRegion(bitmap, studentRegion, words, scale);
         var advisor = AnalyzePhotoRegion(bitmap, advisorRegion, words, scale);
 
         result.EmployerSignatureFound = employer.InkPercent > PhotoInkThreshold;
-        // Kaşenin içinde yazı olur (firma adı, şehir), imzada okunabilir kelime olmaz.
+        // Kaşenin içinde yazı olur, imzada okunabilir kelime olmaz.
         // Böylece siyah-beyaz çıktıdaki ya da siyah mürekkepli kaşeyi de renge bakmadan tanıyabiliyoruz.
         result.EmployerStampFound = employer.ColorPercent > PhotoStampThreshold
                                     || CountStampWords(words, employerRegion) >= 2;
@@ -512,7 +511,7 @@ public static class DocumentImageInspector
         if (width <= 0 || height <= 0)
             return (0, 0);
 
-        // 1) her pikselin parlaklığı ve kaşe rengi olup olmadığı
+        // her pikselin parlaklığı ve kaşe rengi olup olmadığı
         var gray = new double[height, width];
         var colored = new bool[height, width];
 
@@ -526,7 +525,7 @@ public static class DocumentImageInspector
             }
         }
 
-        // 2) koyu piksel: bulunduğu karedeki kağıttan belirgin şekilde koyu olan (gölgeye dayanıklı)
+        // koyu piksel bulunduğu karedeki kağıttan belirgin şekilde koyu olandır
         var dark = new bool[height, width];
 
         for (int by = 0; by < height; by += PaperBlockSize)
@@ -550,7 +549,7 @@ public static class DocumentImageInspector
             }
         }
 
-        // 3) basılı etiketleri ("Tarih:", "İmza:" ...) maskele
+        // basılı etiketleri maskeler ("Tarih:", "İmza:" ...)
         foreach (var word in words)
         {
             if (!PrintedLabel.IsMatch(word.Text) ||
@@ -573,8 +572,8 @@ public static class DocumentImageInspector
             }
         }
 
-        // 4) tablo çizgileri: uzun, kesintisiz koyu şeritler.
-        //    Fotoğraf biraz eğik olabildiği için satırın tamamına değil, şeridin uzunluğuna bakıyoruz.
+        // tablo çizgileri uzun ve kesintisiz koyu şeritlerdir.
+        // Fotoğraf biraz eğik olabildiği için satırın tamamına değil şeridin uzunluğuna bakılır.
         var line = new bool[height, width];
         int minHorizontal = (int)(width * 0.15);
         int minVertical = (int)(height * 0.3);
@@ -615,7 +614,7 @@ public static class DocumentImageInspector
 
         line = Grow(line, 2); // fotoğrafta çizgi kenarları bulanık, çevresini de çizgi sayıyoruz
 
-        // 5) kaşe pikselleri ve kaşenin hemen çevresi (kaşenin koyu kenarları imza sayılmasın)
+        // kaşe piksellerini ve çevresini işaretler (kaşenin koyu kenarları imza sayılmaması için önlem alınır)
         var stamp = new bool[height, width];
         for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++)
@@ -623,7 +622,7 @@ public static class DocumentImageInspector
 
         var nearStamp = Grow(stamp, 4);
 
-        // 6) say
+        // koyu ve renkli pikselleri sayar
         int ink = 0, color = 0;
         for (int y = 0; y < height; y++)
         {
@@ -680,7 +679,7 @@ public static class DocumentImageInspector
 
 
     // Bölgede kaşe yazısı olabilecek kelimeleri sayar: basılı etiket olmayan ve en az 3 harf içeren kelimeler.
-    // (Azure imzayı bazen "MA" gibi kısa bir kelime sanıyor, kısa olanları bu yüzden saymıyoruz.)
+    // Azure imzayı bazen kısa bir kelime sandığı için kısa olanlar sayılmaz.
     private static int CountStampWords(List<Box> words, Box region)
     {
         return words.Count(w =>

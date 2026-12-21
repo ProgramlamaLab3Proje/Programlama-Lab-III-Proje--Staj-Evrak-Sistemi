@@ -32,6 +32,7 @@ public class StudentRecordModel : PageModel
         _ocrService = ocrService; // resim ve taranmış belgeleri okumak için
     }
 
+    //formdan gelen bilgiler
     [BindProperty]
     public DateTime? StartDate { get; set; }
 
@@ -47,6 +48,7 @@ public class StudentRecordModel : PageModel
     [BindProperty]
     public IFormFile? UploadedFile { get; set; }
 
+    //ekranda gösterilecek bilgiler
     public string UploadMessage { get; set; } = "";
     public bool IsUploadSuccess { get; set; }
 
@@ -59,7 +61,7 @@ public class StudentRecordModel : PageModel
     // Hesaplama sonucunu arayüze taşımak için
     public CalendarCalculationResult? CalculationResult { get; set; }
     public List<DocumentFieldComparison> ComparisonResults { get; set; } = new();
-    // belgede bulunan hataları tutar (kural ihlalleri + form ile uyuşmazlıklar)
+    // belgede bulunan hataları tutar, kural hataları ve form ile uyuşmazlıklar
     public List<string> DocumentErrors { get; set; } = new();
     public string? GoogleFormError { get; set; }  // google form bağlantısı geçersizse pop-up'ta gösterilecek mesaj
     public bool AskEngineerDepartment { get; set; }  // belgede mühendis sayısı 1-4 ise mühendisin bölümü sorulur
@@ -69,6 +71,7 @@ public class StudentRecordModel : PageModel
     {
     }
 
+    //günleri hesapla butonu
     public IActionResult OnPost()
     {
         // temel tarihlerin girilip girilmediğini kontrol etmek için
@@ -91,7 +94,7 @@ public class StudentRecordModel : PageModel
         return Page();
     }
 
-    // mevcut dosya doğrulama ve kaydetme metodunu çağırıyor
+    // başvuruyu kaydeder, dosya doğrulama ve kaydetme metodunu çağırır
     public async Task<IActionResult> OnPostSaveAsync()
     {
         // formdaki bilgiler eksik veya hatalıysa kaydetmeden geri döner
@@ -111,7 +114,7 @@ public class StudentRecordModel : PageModel
         // bu alanı sadece pop-up'tan gelen cevap doldurur
         StudentRecord.EngineerDepartment = null;
 
-        // Google Form bağlantısı kontrolü 
+        // Google Form bağlantısı kontrolü
         // belge kaydedilmeden önce yapılır; geçersizse pop-up gösterilir ve başvuru kaydedilmez
         GoogleFormCheckResult formCheck = await _googleFormService.CheckAsync(StudentRecord.GoogleFormUrl);
         if (!formCheck.IsValid)
@@ -150,7 +153,7 @@ public class StudentRecordModel : PageModel
         StudentRecord.DocumentPath = _savedFileName;
         StudentRecord.CreatedAt = DateTime.Now;
 
-        // statü akışı: Yüklendi → İnceleniyor → (hata varsa) Hatalı/Eksik
+        // Yüklendiden hata yoksa İnceleniyora, hata varsa Hatalı/Eksik'e geçer
         // geçişleri StatusService üzerinden yapıyoruz, izin verilmeyen geçişte hata fırlatır
         StudentRecord.Status = BelgeDurumu.Yuklendi;
         _statusService.Transition(StudentRecord, BelgeDurumu.Inceleniyor);
@@ -205,6 +208,7 @@ public class StudentRecordModel : PageModel
         return RedirectToPage("/Student/Applications");
     }
 
+    //dosya kontrolü, kaydetme ve belgeyi okuma
     private async Task ValidateAndSaveEk16Async()
     {
         if (UploadedFile == null || UploadedFile.Length == 0)
@@ -374,13 +378,14 @@ public class StudentRecordModel : PageModel
         }
     }
 
+    //ocr okuma
     // Fotoğrafı veya taranmış belgeyi Azure OCR ile okuyup PDF/Word ile aynı kontrollerden geçirir.
-    // sourceLabel: mesajda görünecek kaynak ("Fotoğraftan", "Taranmış PDF'ten")
+    // sourceLabel mesajda belgenin nereden okunduğunu yazar
     private async Task ReadAndCheckImageAsync(string imagePath, string sourceLabel)
     {
         if (!_ocrService.IsConfigured)
         {
-            // Azure anahtarı girilmemişse (ör. user-secrets ayarlanmamış bilgisayar) çökmesin
+            // Azure anahtarı girilmemişse uygulama çökmez
             UploadMessage = "Dosya yüklendi ancak belge okuma servisi ayarlı değil.";
             AddError("Belge", "Belge otomatik okunamadı, elle incelenmelidir.");
             return;
@@ -425,7 +430,7 @@ public class StudentRecordModel : PageModel
         }
         catch (Exception)
         {
-            images = new ImageCheckResult(); // Checked = false → aşağıda "elle incelenmeli" denir
+            images = new ImageCheckResult(); // Kontrol yapılamazsa aşağıda elle incelenmeli denir
         }
 
         // OCR yan yana duran iki onay kutusunun yazılarını karıştırabiliyor.
@@ -447,13 +452,14 @@ public class StudentRecordModel : PageModel
     }
 
 
+    //doğrulama kuralları
     // belgeden okunan alanları kurallardan geçirir, bulunan hataları AddError ile hem ekrana hem rapora ekler
     private void ValidateDocumentFields(ExtractedStudentFields fields)
     {
         // belgedeki staj ve işletme bilgilerini başvuruya yaz (Google Form ve Ek-17 bu alanları kullanır)
         GoogleFormDataConverter.FillFromDocument(StudentRecord, fields);
 
-        // ----- 1) FORMAT KONTROLLERİ (validator'lar) -----
+        // FORMAT KONTROLLERİ
         // her satır: alanın adı, belgedeki değeri, kullanılacak validator
         var checks = new List<(string FieldName, string? Value, BaseValidator Validator)>
         {
@@ -471,14 +477,14 @@ public class StudentRecordModel : PageModel
                 AddError(check.FieldName, result.ErrorMessage);
         }
 
-        // ----- 2) ONAY ALANLARI BOŞ OLMALI -----
+        // ONAY ALANLARI (boş olmalı)
         if (fields.StudentApprovalText != null)
             AddError("Öğrenci onayı", $"Bu kısım boş bırakılmalıdır (belgede \"{fields.StudentApprovalText}\" yazıyor).");
 
         if (fields.AdvisorApprovalText != null)
             AddError("Staj danışmanı onayı", $"Bu kısım boş bırakılmalıdır (belgede \"{fields.AdvisorApprovalText}\" yazıyor).");
 
-        // ----- 3) İŞVEREN KISMI TAM OLMALI -----
+        // İŞVEREN KISMI (tam olmalı)
         // (kaşe ve imza görüntü işleme adımında ayrıca kontrol edilecek)
         var employerFields = new List<(string FieldName, string? Value)>
         {
@@ -494,7 +500,7 @@ public class StudentRecordModel : PageModel
                 AddError(employerField.FieldName, "İşveren kısmı eksiksiz doldurulmalıdır.");
         }
 
-        // ----- 4) BELGE ↔ FORM KARŞILAŞTIRMASI -----
+        // BELGE - FORM KARŞILAŞTIRMASI
         // belgedeki bilgi ile öğrencinin girdiği bilgi uyuşmuyorsa onu da hata say
         foreach (var comparison in ComparisonResults.Where(c => !c.IsMatch))
         {
@@ -503,7 +509,7 @@ public class StudentRecordModel : PageModel
                 $"Belgedeki bilgi ({comparison.DocumentValue}) girilen bilgiyle ({comparison.EnteredValue}) uyuşmuyor.");
         }
 
-        // ----- BELGE ↔ ÖĞRENCİ VERİ SETİ (CSV) KARŞILAŞTIRMASI (madde 4.3) -----
+        // BELGE - CSV KARŞILAŞTIRMASI
         // belgeden okunan bilgiler, admin'in yüklediği veri setindeki kayıtla aynı servisle karşılaştırılır.
         // CSVRecord da StudentRecord gibi StudentInformations'tan türediği için Compare metoduna doğrudan verilebilir.
         // öğrenci veri setinde yoksa karşılaştırma yapılmaz (veri seti admin tarafında test amaçlıdır)
@@ -519,8 +525,8 @@ public class StudentRecordModel : PageModel
             }
         }
 
-        // ----- 5) MÜHENDİS SAYISI -----
-        // kural: en az 1 olmalı (5'in altındaysa pop-up ile sorulur)
+        // MÜHENDİS SAYISI
+        // en az 1 olmalı, 5'in altındaysa pop-up ile bölüm sorulur
         var engineerMatch = Regex.Match(fields.EngineerCount ?? "", @"\d+");
 
         if (!engineerMatch.Success)
@@ -535,8 +541,8 @@ public class StudentRecordModel : PageModel
             EngineerCountInDocument = int.Parse(engineerMatch.Value);
         }
 
-        // ----- 6) ÖĞRETİM YILI -----
-        // kural: "2026-2027 Bahar" gibi ardışık iki yıl + yarıyıl; staj tarihi de bu yıllardan birinde olmalı
+        // ÖĞRETİM YILI
+        // yıllar ardışık olmalı, yarıyıl yazılmalı ve staj tarihi bu yıllardan birinde olmalı
         var yearMatch = Regex.Match(
             fields.AcademicYear ?? "",
             @"(\d{4})\s*-\s*(\d{4})\s*(Güz|Bahar|Yaz)?",
@@ -565,14 +571,14 @@ public class StudentRecordModel : PageModel
                 AddError("Öğretim yılı", $"Staj başlangıç tarihi ({startDate:dd.MM.yyyy}) bu öğretim yılı ile uyumlu değil.");
         }
 
-        // ----- 7) SAĞLIK YARDIM STATÜSÜ: belgede işaretlenen ile formda seçilen aynı mı? -----
+        // SAĞLIK YARDIM STATÜSÜ (belgede ve formda aynı olmalı)
         if (fields.HealthAssistanceStatus == null)
             AddError("Sağlık yardım statüsü", "Belgede sağlık yardım statüsü işaretlenmemiş.");
         else if (fields.HealthAssistanceStatus != StudentRecord.HealthAssistanceStatus)
             AddError("Sağlık yardım statüsü",
                 $"Belgede {fields.HealthAssistanceStatus} numaralı seçenek işaretli, formda {StudentRecord.HealthAssistanceStatus} seçildi.");
 
-        // ----- 8) STAJ TARİHLERİ VE GÜN SAYISI (isterler 6.3) -----
+        // STAJ TARİHLERİ VE GÜN SAYISI
         CheckInternshipDays(fields);
     }
 
@@ -598,11 +604,11 @@ public class StudentRecordModel : PageModel
 
         var selectedDays = SelectedDays.Select(d => Enum.Parse<DayOfWeek>(d)).ToList();
 
-        // belgenin teslim tarihi, yüklendiği gündür (öğrencinin girdiği tarih değil)
+        // belgenin teslim tarihi yüklendiği gün kabul edilir
         CalendarCalculationResult result = _calendarService.Calculate(
             StartDate.Value, EndDate.Value, selectedDays, DateTime.Today);
 
-        // takvim motorunun bulduğu hatalar (30 gün kuralı vb.) da rapora eklenir
+        // takvim servisinin bulduğu hatalar da rapora eklenir
         foreach (string message in result.ErrorMessages)
             AddError("Staj takvimi", message);
 
@@ -616,7 +622,7 @@ public class StudentRecordModel : PageModel
                 $"Belgede {documentDays.Value} gün yazıyor, seçilen tarih ve günlere göre hesaplanan staj günü {result.CalculatedWorkDays}.");
     }
 
-    // belgedeki tarihi okur. OCR bazen araya boşluk koyuyor ("06.07. 2026"), önce boşlukları siliyoruz.
+    // belgedeki tarihi okur, OCR bazen araya boşluk koyduğu için önce boşlukları siler.
     private static DateTime? ParseDocumentDate(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -630,13 +636,13 @@ public class StudentRecordModel : PageModel
             : null;
     }
 
-    // Öğrenci yabancı uyruklu mu? Önce belgedeki uyruğa bakar ("38472910510 / T.C."),
+    // Öğrenci yabancı uyruklu mu diye önce belgedeki uyruğa bakar,
     // belgede okunamadıysa formda seçilen uyruğu kullanır.
     private bool IsForeignStudent(ExtractedStudentFields fields)
     {
         if (!string.IsNullOrWhiteSpace(fields.Nationality))
         {
-            // "T.C.", "TC", "T.C" gibi yazımların hepsi Türk vatandaşı sayılır
+            // TC'nin farklı yazımlarının hepsi Türk vatandaşı sayılır
             string normalized = fields.Nationality.Replace(".", "").Replace(" ", "").ToUpperInvariant();
             return normalized != "TC";
         }
@@ -663,7 +669,7 @@ public class StudentRecordModel : PageModel
         }
 
         if (!images.Checked)
-            return; // etiketler bulunamadı (ör. taranmış PDF): OCR eklenince kontrol edilecek
+            return; // etiketler bulunamadıysa kontrol yapılmaz
 
         ReportImageCheck(images);
     }
@@ -683,8 +689,6 @@ public class StudentRecordModel : PageModel
         if (images.AdvisorApprovalSigned)
             AddError("Staj danışmanı onayı", "Bu kısım boş bırakılmalıdır (imza tespit edildi).");
     }
-    // başvurudaki öğrenci bilgilerini csv ile karşılaştırır.
-    // belge yüklemede formla zaten karşılaştırıldığı için form - CSV karşılaştırması aynı zamanda belge - CSV karşılaştırmasıdır
     // hatayı hem ekranda gösterilen listeye hem de veritabanına kaydedilecek rapora ekler
     private void AddError(string fieldName, string message)
     {

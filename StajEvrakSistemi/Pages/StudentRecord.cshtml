@@ -124,9 +124,9 @@
     </div>      
 </div>          
 
-        <!-- Takvim / Belge (sol), Doğrulama özeti (sağ) -->
+        <!-- Solda takvim ve belge, sağda doğrulama özeti -->
             <div class="row" id="calculation_section" data-scroll="@(Model.CalculationResult != null ? "true" : "false")">
-            <!-- Sol taraf: Staj takvim ve belge yükleme formu -->
+            <!-- Sol taraf: Staj takvimi ve belge yükleme formu -->
             <div class="col-lg-7">
                 <div class="card shadow-sm mb-4">
                     <div class="card-header bg-primary text-white">
@@ -203,7 +203,7 @@
                             <!-- Sunucudan dönen yükleme mesajı -->
                             @if (!string.IsNullOrEmpty(Model.UploadMessage))
                             {
-                                // yükleme başarısız → kırmızı, yüklendi ama belgede hata var → sarı, sorunsuz → yeşil
+                                // yükleme başarısızsa kırmızı, belgede hata varsa sarı, sorunsuzsa yeşil
                                 string alertClass = !Model.IsUploadSuccess ? "alert-danger"
                                                   : Model.DocumentErrors.Any() ? "alert-warning"
                                                   : "alert-success";
@@ -440,9 +440,9 @@
             var saveButton = document.getElementById("btn_save");
             if (e.submitter !== saveButton) return; // sadece "Başvuruyu Kaydet"e basıldıysa
 
-            // Butonları biraz sonra kilitliyoruz:
-            // 1) Form doğrulaması gönderimi durdurduysa (boş alan vb.) buton kilitli kalmasın.
-            // 2) Hemen kilitlersek butonun "Save" bilgisi sunucuya gitmez.
+            // Butonları biraz sonra kilitliyoruz çünkü
+            // Form doğrulaması gönderimi durdurduysa buton kilitli kalmasın.
+            // Hemen kilitlersek butonun "Save" bilgisi sunucuya gitmez.
             setTimeout(function () {
                 if (e.defaultPrevented) return;
 

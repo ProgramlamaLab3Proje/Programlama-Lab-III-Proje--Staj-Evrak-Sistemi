@@ -1,5 +1,6 @@
 ﻿namespace StajEvrakSistemi.Models
 {
+    //öğrenci ve adminin ortak hesap bilgileri
     public class User
     {
         public int Id { get; set; }

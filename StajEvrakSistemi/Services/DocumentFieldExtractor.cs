@@ -5,9 +5,9 @@ namespace StajEvrakSistemi.Services;
 // Belgeden çıkarılan bilgileri tutar.
 public class ExtractedStudentFields
 {
-    // ----- Öğrenci -----
+    // Öğrenci
     public string? TcKimlikNo { get; set; }
-    public string? Nationality { get; set; }          // "T.C." veya yabancı uyruk
+    public string? Nationality { get; set; }          // T.C. veya yabancı uyruk
     public string? Department { get; set; }
     public string? FullName { get; set; }
     public string? PreviousInternshipDays { get; set; }
@@ -17,11 +17,11 @@ public class ExtractedStudentFields
     public string? Email { get; set; }
     public string? Phone { get; set; }
     public string? Address { get; set; }
-    public string? HealthAssistanceStatus { get; set; } // işaretli kutucuğun numarası: "1"-"6"
+    public string? HealthAssistanceStatus { get; set; } // işaretli kutucuğun numarası 1-6
 
-    // ----- Staj yapılan yer -----
+    // Staj yapılan yer
     public string? FirmName { get; set; }
-    public string? IsAbroad { get; set; }              // "E" / "H"
+    public string? IsAbroad { get; set; }              // E veya H
     public string? ServiceArea { get; set; }
     public string? StartDate { get; set; }
     public string? EndDate { get; set; }
@@ -29,20 +29,20 @@ public class ExtractedStudentFields
     public string? FirmFax { get; set; }               // boş bırakılabilir
     public string? InternshipDays { get; set; }
     public string? FirmEmail { get; set; }
-    public string? WorksOnWeekends { get; set; }       // "E" / "H"
+    public string? WorksOnWeekends { get; set; }       // E veya H
     public string? FirmWebsite { get; set; }
     public string? EmployeeCount { get; set; }
     public string? EngineerCount { get; set; }
-    public string? IsPaid { get; set; }                // "E" / "H"
+    public string? IsPaid { get; set; }                // E veya H
     public string? FirmAddress { get; set; }
 
-    // ----- İşveren veya yetkili -----
+    // İşveren veya yetkili
     public string? EmployerName { get; set; }
     public string? EmployerTitle { get; set; }
     public string? EmployerEmail { get; set; }
     public string? EmployerPhone { get; set; }
 
-    // ----- Onay alanları (boş olmaları gerekiyor) -----
+    // Onay alanları boş olmalı
     // Bilgisayarda yazılmış bir şey varsa burada görünür. El ile atılan imzalar görüntüden kontrol edilecek.
     public string? StudentApprovalText { get; set; }
     public string? AdvisorApprovalText { get; set; }
@@ -50,7 +50,7 @@ public class ExtractedStudentFields
 
 public static class DocumentFieldExtractor
 {
-    // Staj yapılan yer bölümündeki etiketler (alan adı → etiketin regex'i)
+    // Staj yapılan yer bölümündeki etiketler, alan adı ve etiketin regex'i
     private static readonly Dictionary<string, string> FirmLabels = new()
     {
         ["FirmName"] = @"Adı",
@@ -70,7 +70,7 @@ public static class DocumentFieldExtractor
         ["FirmAddress"] = @"Adres\s*Bilgisi"
     };
 
-    // İşveren bölümündeki etiketler. "İmza / Kaşe"nin değeri yok (görüntüden kontrol edilecek),
+    // İşveren bölümündeki etiketler. "İmza / Kaşe"nin değeri yok çünkü görüntüden kontrol ediliyor,
     // sadece bir önceki alanın nerede bittiğini bulmak için listede.
     private static readonly Dictionary<string, string> EmployerLabels = new()
     {
@@ -105,7 +105,7 @@ public static class DocumentFieldExtractor
     {
         var fields = new ExtractedStudentFields();
 
-        // ================= ÖĞRENCİ BÖLÜMÜ =================
+        // ÖĞRENCİ BÖLÜMÜ
 
         string tcSection = ExtractBetweenLabels(
             text,
@@ -113,7 +113,7 @@ public static class DocumentFieldExtractor
             @"BÖLÜMÜ"
         ) ?? string.Empty;
 
-        // OCR el yazısındaki rakamları bazen parçalara ayırıyor ("3847 2910510"),
+        // OCR el yazısındaki rakamları bazen parçalara ayırıyor,
         // bu yüzden iki rakam arasındaki boşlukları siliyoruz
         tcSection = Regex.Replace(tcSection, @"(?<=\d)\s+(?=\d)", "");
 
@@ -122,7 +122,7 @@ public static class DocumentFieldExtractor
         var tcMatch = Regex.Match(tcSection, @"\d+");
         fields.TcKimlikNo = tcMatch.Success ? tcMatch.Value : null;
 
-        // "38472910510 / T.C." → eğik çizgiden sonrası uyruk
+        // Eğik çizgiden sonrası uyruk
         var nationalityMatch = Regex.Match(tcSection, @"\d+\s*/\s*(.+)");
         fields.Nationality = nationalityMatch.Success
             ? nationalityMatch.Groups[1].Value.Trim()
@@ -190,12 +190,12 @@ public static class DocumentFieldExtractor
             @"SAĞLIK\s*YARDIM\s*STATÜSÜ"
         );
 
-        // Sağlık yardım statüsü: "1-☐2-☒ 3-☐..." → işaretli kutunun numarası
+        // Sağlık yardım statüsünde işaretli kutunun numarasını bulur
         // Fotoğraflarda Azure OCR işaretli kutuyu "2- :selected:" şeklinde yazıyor
         var healthMatch = Regex.Match(text, @"([1-6])\s*-\s*(?:[☒☑✓✔■]|:selected:)");
         fields.HealthAssistanceStatus = healthMatch.Success ? healthMatch.Groups[1].Value : null;
 
-        // ================= STAJ YAPILAN YER =================
+        // STAJ YAPILAN YER
 
         string firmSection = ExtractBetweenLabels(
             text,
@@ -221,7 +221,7 @@ public static class DocumentFieldExtractor
         fields.IsPaid = firm["IsPaid"];
         fields.FirmAddress = firm["FirmAddress"];
 
-        // ================= İŞVEREN =================
+        // İŞVEREN
 
         string employerSection = ExtractBetweenLabels(
             text,
@@ -236,13 +236,13 @@ public static class DocumentFieldExtractor
         fields.EmployerEmail = employer["EmployerEmail"];
         fields.EmployerPhone = employer["EmployerPhone"];
 
-        // ================= ONAY ALANLARI =================
+        // ONAY ALANLARI
 
-        // Öğrenci onayı: "...arz ederim Tarih: ... İmza: ..." kısmı. Etiketleri silince bir şey kalıyorsa doldurulmuş demektir.
+        // Öğrenci onayı kısmında etiketleri silince bir şey kalıyorsa doldurulmuş demektir.
         string? studentApproval = ExtractBetweenLabels(text, @"arz\s*ederim", @"Adı\s*:");
         fields.StudentApprovalText = RemoveLabels(studentApproval, @"(Tarih|İmza)\s*:");
 
-        // Danışman onayı: "Adı: Soyadı: Tarih: İmza:" kısmı.
+        // Danışman onayı kısmı.
         // PDF'te bu kısım sayfanın sonunda, Word'de ise arkasından "ÖNEMLİ NOT" paragrafı geliyor.
         // Bu yüzden ya "ÖNEMLİ NOT"a ya da metnin sonuna kadar okuyoruz.
         var advisorMatch = Regex.Match(
@@ -260,7 +260,7 @@ public static class DocumentFieldExtractor
 
     // Bir bölümdeki etiketlerin değerlerini okur.
     // Her etiketin değeri: kendisinden sonra gelen ilk etikete kadar olan metin.
-    // Böylece satırların sırası değişse de (ör. OCR çıktısında) değerler doğru etikete bağlanır.
+    // Böylece satırların sırası değişse de değerler doğru etikete bağlanır.
     private static Dictionary<string, string?> ExtractLabeledValues(
         string sectionText,
         Dictionary<string, string> labels)
@@ -294,7 +294,7 @@ public static class DocumentFieldExtractor
         return result;
     }
 
-    // Etiketleri (ör. "Tarih:", "İmza:") silip geriye kalan metni döndürür. Bir şey kalmadıysa null.
+    // Etiketleri silip geriye kalan metni döndürür, bir şey kalmadıysa null döner.
     private static string? RemoveLabels(string? text, string labelPattern)
     {
         if (text == null)
@@ -319,13 +319,13 @@ public static class DocumentFieldExtractor
         if (!match.Success)
             return null;
 
-        // PDF'te satıra sığmayan değerler alt satıra bölünür (örn. "+90 532 123 \n45 67").
+        // PDF'te satıra sığmayan değerler alt satıra bölünür.
         // Arka arkaya gelen boşluk ve satır sonlarını tek boşluğa indiriyoruz.
         return Regex.Replace(match.Groups[1].Value, @"\s+", " ").Trim();
     }
 
     // OCR'da çok satırlı adres hücresi, yanındaki "Sağlık yardım statüsü" hücresiyle karışabiliyor
-    // (Azure bazen adresin son satırını sağlık hücresinin arkasına yazıyor).
+    // Azure bazen adresin son satırını sağlık hücresinin arkasına yazıyor.
     // Bu yüzden adresi kelimelerin konumuna göre topluyoruz: "İKAMETGÂH ADRESİ" etiketinin sağında,
     // "SAĞLIK" etiketinin solunda ve "STAJ YAPILAN YERİN" başlığının üstünde kalan kelimeler.
     public static string? ExtractAddressByPosition(OcrResult ocr)

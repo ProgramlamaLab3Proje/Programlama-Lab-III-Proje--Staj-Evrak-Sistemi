@@ -1,5 +1,6 @@
 ﻿namespace StajEvrakSistemi.Models
 {
+    //her giriş denemesi bu tabloya kaydedilir
     public class LoginAttempt
     {
         public int Id { get; set; }

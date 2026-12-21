@@ -1,5 +1,6 @@
 ﻿namespace StajEvrakSistemi.Models
 {
+    //başvuru ve csv kaydında ortak olan öğrenci bilgileri
     public abstract class StudentInformations
     {
         public string Name { get; set; } = "";

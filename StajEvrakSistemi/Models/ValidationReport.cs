@@ -1,5 +1,6 @@
 ﻿namespace StajEvrakSistemi.Models
 {
+    //belgede bulunan her hata için bir satır tutulur
     public class ValidationReport
     {
         public int Id {  get; set; }
